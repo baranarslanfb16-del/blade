@@ -42,6 +42,7 @@ if (!profileId) {
   localStorage.setItem(PROFILE_ID_KEY, profileId);
 }
 const SAVE_KEY = `blade-save-v3:${profileId}`;
+const MOB_COLLECTION_TIERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]; // Seven columns; all ten rarity variants remain discoverable.
 const SWORDS = [{ id: 'wooden-sword', name: 'Wooden Sword', rarity: 'Common', color: '#a7aaa3', damage: 10, icon: '🗡️' }];
 let remotePlayers = new Map();
 let networkClient = null;
@@ -55,42 +56,38 @@ const ZONE_HEIGHT = 1800;
 const WORLD = { left: -4500, right: 4500, top: -1500, bottom: 2100 };
 const WORLD_WIDTH = WORLD.right - WORLD.left;
 const WORLD_HEIGHT = WORLD.bottom - WORLD.top;
-const MAP_VERSION = 'grand-maze-biomes-v070';
+const MAP_VERSION = 'garden-earth-labyrinth-v073';
 const numberFormat = new Intl.NumberFormat('en-US');
 
 // Large continuous biomes arranged as a serpentine path. These are areas, not separate chambers.
 const ZONES = [
-  { name: 'Common', color: '#a7aaa3', ground: '#31543b', left: -4500, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -3600, y: -600 },
-  { name: 'Unusual', color: '#79d45e', ground: '#3e603a', left: -2700, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -1800, y: -600 },
-  { name: 'Rare', color: '#65a9f3', ground: '#344f62', left: -900, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 0, y: -600 },
-  { name: 'Epic', color: '#b57ce8', ground: '#4d4264', left: 900, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 1800, y: -600 },
-  { name: 'Legendary', color: '#f2a64f', ground: '#665038', left: 2700, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 3600, y: -600 },
-  { name: 'Mythic', color: '#ec637c', ground: '#633c4b', left: 2700, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 3600, y: 1200 },
-  { name: 'Ultra', color: '#f5df63', ground: '#625c35', left: 900, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 1800, y: 1200 },
-  { name: 'Super', color: '#ef79c9', ground: '#62445e', left: -900, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 0, y: 1200 },
-  { name: 'Unique', color: '#54e0d0', ground: '#355e5a', left: -2700, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -1800, y: 1200 },
-  { name: 'Eternal', color: '#d7d0ff', ground: '#4a4567', left: -4500, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -3600, y: 1200 }
+  { name: 'Common', color: '#a7aaa3', ground: '#47784a', left: -4500, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -3600, y: -600 },
+  { name: 'Unusual', color: '#79d45e', ground: '#47784a', left: -2700, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -1800, y: -600 },
+  { name: 'Rare', color: '#65a9f3', ground: '#47784a', left: -900, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 0, y: -600 },
+  { name: 'Epic', color: '#b57ce8', ground: '#47784a', left: 900, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 1800, y: -600 },
+  { name: 'Legendary', color: '#f2a64f', ground: '#47784a', left: 2700, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 3600, y: -600 },
+  { name: 'Mythic', color: '#ec637c', ground: '#47784a', left: 2700, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 3600, y: 1200 },
+  { name: 'Ultra', color: '#f5df63', ground: '#47784a', left: 900, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 1800, y: 1200 },
+  { name: 'Super', color: '#ef79c9', ground: '#47784a', left: -900, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 0, y: 1200 },
+  { name: 'Unique', color: '#54e0d0', ground: '#47784a', left: -2700, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -1800, y: 1200 },
+  { name: 'Eternal', color: '#d7d0ff', ground: '#47784a', left: -4500, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -3600, y: 1200 }
 ];
 
 // Physical maze walls. Their ends stay open so every biome remains connected and traversable.
-const MAZE_WALLS = ZONES.flatMap((zone, index) => {
+const INTERNAL_MAZE_WALLS = ZONES.flatMap((zone, index) => {
   const l = zone.left, t = zone.top;
   // A broad, connected labyrinth in every biome. Openings alternate so players
   // must follow winding lanes rather than walking through tiny isolated rooms.
   const corridor = index >= 8 ? 690 : (index === 7 ? 570 : (index === 6 ? 500 : 455));
   const verticalXs = [430, 900, 1370].map(offset => l + offset);
-  const verticalGapCenters = [
-    index === 0 ? t + 200 : t + 330 + (index % 3) * 70,
-    t + 1180 - (index % 2) * 90,
-    t + 690 + (index % 4) * 55
-  ];
+  const verticalGapCenters = [t + 900, t + 900, t + 900];
   const horizontalYs = index === 0 ? [t + 450, t + 1210] : [t + 610, t + 1210];
   const horizontalGapCenters = [
     index === 0 ? l + 260 : l + 1120 - (index % 3) * 110,
     l + 510 + (index % 4) * 85
   ];
   const walls = [];
-  const thickness = 58;
+  const thickness = 82;
   for (let i = 0; i < verticalXs.length; i++) {
     const x = verticalXs[i];
     const gapStart = verticalGapCenters[i] - corridor / 2;
@@ -128,6 +125,33 @@ const MAZE_WALLS = ZONES.flatMap((zone, index) => {
   return walls;
 });
 
+// Thick biome separators. The world follows one serpentine route: across the
+// upper row, then back across the lower row. Wide gates are the only crossings.
+const BIOME_DIVIDER_WALLS = [];
+const DIVIDER_THICKNESS = 116;
+const makeVerticalDivider = (boundaryX, top, bottom, gateY, gateWidth, zoneIndex) => {
+  const gapTop = gateY - gateWidth / 2;
+  const gapBottom = gateY + gateWidth / 2;
+  if (gapTop > top) BIOME_DIVIDER_WALLS.push({ x: boundaryX - DIVIDER_THICKNESS / 2, y: top, width: DIVIDER_THICKNESS, height: gapTop - top, zone: zoneIndex, divider: true });
+  if (gapBottom < bottom) BIOME_DIVIDER_WALLS.push({ x: boundaryX - DIVIDER_THICKNESS / 2, y: gapBottom, width: DIVIDER_THICKNESS, height: bottom - gapBottom, zone: zoneIndex, divider: true });
+};
+const makeHorizontalDivider = (boundaryY, left, right, gateX, gateWidth) => {
+  const gapLeft = gateX - gateWidth / 2;
+  const gapRight = gateX + gateWidth / 2;
+  if (gapLeft > left) BIOME_DIVIDER_WALLS.push({ x: left, y: boundaryY - DIVIDER_THICKNESS / 2, width: gapLeft - left, height: DIVIDER_THICKNESS, zone: 4, divider: true });
+  if (gapRight < right) BIOME_DIVIDER_WALLS.push({ x: gapRight, y: boundaryY - DIVIDER_THICKNESS / 2, width: right - gapRight, height: DIVIDER_THICKNESS, zone: 5, divider: true });
+};
+for (let column = 1; column < 5; column++) {
+  const boundaryX = WORLD.left + column * ZONE_WIDTH;
+  const upperGateY = -600;
+  const lowerGateY = 1200;
+  makeVerticalDivider(boundaryX, WORLD.top, 300, upperGateY, 520, column - 1);
+  makeVerticalDivider(boundaryX, 300, WORLD.bottom, lowerGateY, 880, 9 - column);
+}
+// Only Legendary connects to Mythic across the middle seam.
+makeHorizontalDivider(300, WORLD.left, WORLD.right, 3600, 980);
+const MAZE_WALLS = [...INTERNAL_MAZE_WALLS, ...BIOME_DIVIDER_WALLS];
+
 const COMMON_SPAWN = { x: ZONES[0].left + 250, y: ZONES[0].top + 270 };
 const ZONE_SPAWN_INTERVALS = [2.0, 2.3, 2.6, 2.9, 4.0, 3.4, 4.2, 999, 999, 999];
 const ZONE_INITIAL_COUNTS = [9, 9, 9, 8, 7, 9, 8, 0, 0, 0];
@@ -135,16 +159,16 @@ const ZONE_INITIAL_COUNTS = [9, 9, 9, 8, 7, 9, 8, 0, 0, 0];
 // Combat values and large-rarity sizes from the original Garden project.
 // Eternal intentionally shares Unique's stats and body size, with a rarer spawn.
 const RARITIES = [
-  { name: 'Common', color: '#a7aaa3', hp: 20, damage: 30, speed: 48, xp: 5, size: 14, spawn: .72, kind: 'Slime' },
-  { name: 'Unusual', color: '#79d45e', hp: 50, damage: 50, speed: 52, xp: 10, size: 17, spawn: .82, kind: 'Beetle' },
-  { name: 'Rare', color: '#65a9f3', hp: 200, damage: 100, speed: 55, xp: 18, size: 20, spawn: .92, kind: 'Crawler' },
-  { name: 'Epic', color: '#b57ce8', hp: 1500, damage: 200, speed: 52, xp: 32, size: 24, spawn: 1.02, kind: 'Golem' },
-  { name: 'Legendary', color: '#f2a64f', hp: 10000, damage: 1000, speed: 48, xp: 55, size: 56, spawn: 1.12, kind: 'Hornbeast' },
-  { name: 'Mythic', color: '#ec637c', hp: 100000, damage: 25000, speed: 45, xp: 90, size: 64, spawn: 1.25, kind: 'Dread Stalker' },
-  { name: 'Ultra', color: '#f5df63', hp: 600000, damage: 40000, speed: 41, xp: 180, size: 96, boss: true, kind: 'Sun Titan', interval: 300, firstSpawn: 75 },
-  { name: 'Super', color: '#ef79c9', hp: 1300000, damage: 70000, speed: 38, xp: 260, size: 192, boss: true, kind: 'Pink Colossus', interval: 300, firstSpawn: 110 },
-  { name: 'Unique', color: '#54e0d0', hp: 30000000, damage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Void Guardian', interval: 300, firstSpawn: 150 },
-  { name: 'Eternal', color: '#d7d0ff', hp: 30000000, damage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Eternal Guardian', interval: 660, firstSpawn: 210 }
+  { name: 'Common', color: '#a7aaa3', hp: 20, damage: 30, speed: 48, xp: 5, size: 14, spawn: .72, kind: 'Bee' },
+  { name: 'Unusual', color: '#79d45e', hp: 50, damage: 50, speed: 52, xp: 10, size: 17, spawn: .82, kind: 'Bee' },
+  { name: 'Rare', color: '#65a9f3', hp: 200, damage: 100, speed: 55, xp: 18, size: 20, spawn: .92, kind: 'Bee' },
+  { name: 'Epic', color: '#b57ce8', hp: 1500, damage: 200, speed: 52, xp: 32, size: 24, spawn: 1.02, kind: 'Bee' },
+  { name: 'Legendary', color: '#f2a64f', hp: 10000, damage: 1000, speed: 48, xp: 55, size: 56, spawn: 1.12, kind: 'Bee' },
+  { name: 'Mythic', color: '#ec637c', hp: 100000, damage: 25000, speed: 45, xp: 90, size: 64, spawn: 1.25, kind: 'Bee' },
+  { name: 'Ultra', color: '#f5df63', hp: 600000, damage: 40000, speed: 41, xp: 180, size: 96, boss: true, kind: 'Bee', interval: 300, firstSpawn: 75 },
+  { name: 'Super', color: '#ef79c9', hp: 1300000, damage: 70000, speed: 38, xp: 260, size: 192, boss: true, kind: 'Bee', interval: 300, firstSpawn: 110 },
+  { name: 'Unique', color: '#54e0d0', hp: 30000000, damage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Bee', interval: 300, firstSpawn: 150 },
+  { name: 'Eternal', color: '#d7d0ff', hp: 30000000, damage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Bee', interval: 660, firstSpawn: 210 }
 ];
 
 function drawUpdatesToggle() {
@@ -679,17 +703,17 @@ function renderInventory() {
 function renderMobCollection() {
   if (!game) return;
   mobsGrid.replaceChildren();
-  RARITIES.forEach((rarity, index) => {
-    const kills = game.killCounts[index] || 0;
-    const unlocked = kills > 0;
+  MOB_COLLECTION_TIERS.forEach((tierIndex) => {
+    const rarity = RARITIES[tierIndex];
+    const kills = game.killCounts[tierIndex] || 0;
     const tile = document.createElement('div');
-    tile.className = `mob-collection-item${unlocked ? '' : ' locked'}`;
+    tile.className = 'mob-collection-item';
     tile.style.setProperty('--rarity-color', rarity.color);
     const icon = document.createElement('canvas');
     icon.width = 72; icon.height = 72;
-    drawMonsterIconOn(icon.getContext('2d'), 64, rarity.color, !unlocked);
-    const label = document.createElement('strong'); label.textContent = unlocked ? rarity.name : '???';
-    const count = document.createElement('small'); count.textContent = unlocked ? `${kills} defeated` : 'LOCKED';
+    if (kills > 0) drawBeeBody(icon.getContext('2d'), 36, 34, 25, rarity.color, 1, false, 0, tierIndex >= 6);
+    const label = document.createElement('strong'); label.textContent = kills > 0 ? rarity.name : '';
+    const count = document.createElement('small'); count.textContent = kills > 0 ? `${kills} defeated` : '';
     tile.append(icon, label, count);
     mobsGrid.append(tile);
   });
@@ -880,8 +904,13 @@ function makeMonster(tierIndex, x, y, isBoss = false, zoneIndex = tierIndex) {
     attackCooldown: .5 + Math.random() * .6,
     hitFlash: 0, wobble: Math.random() * Math.PI * 2,
     aggroRange: isBoss ? 1050 : 560 + tierIndex * 35,
-    aggroLeashRange: isBoss ? 2600 : 1850 + tierIndex * 80,
+    aggroLeashRange: isBoss ? 3200 : 2500 + tierIndex * 100,
     isAggro: false,
+    facing: Math.random() * Math.PI * 2,
+    dashTimer: 0,
+    dashCooldown: 1.4 + Math.random() * 1.8,
+    dashVX: 0, dashVY: 0,
+    dashSide: Math.random() < .5 ? -1 : 1,
     isBoss, vx: 0, vy: 0
   };
 }
@@ -1216,16 +1245,34 @@ function update(dt) {
     monster.hitFlash = Math.max(0, monster.hitFlash - dt);
     monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
     monster.wanderTimer -= dt;
+    monster.dashCooldown = Math.max(0, (monster.dashCooldown || 0) - dt);
+    monster.dashTimer = Math.max(0, (monster.dashTimer || 0) - dt);
 
     let moveX = 0;
     let moveY = 0;
-    const canSeePlayer = distance <= monster.aggroRange && hasLineOfSight(monster.x, monster.y, player.x, player.y);
+    const visibleToBee = hasLineOfSight(monster.x, monster.y, player.x, player.y);
+    const canSeePlayer = distance <= monster.aggroRange && visibleToBee;
     if (canSeePlayer) monster.isAggro = true;
-    if (!hasLineOfSight(monster.x, monster.y, player.x, player.y) || distance > monster.aggroLeashRange) monster.isAggro = false;
+    // Bees instantly lose the target behind solid earth walls, but chase for a longer distance.
+    if (!visibleToBee || distance > monster.aggroLeashRange) monster.isAggro = false;
 
     if (monster.isAggro) {
       moveX = dx / distance;
       moveY = dy / distance;
+      // A quick diagonal sting-dash gives the Bee its sudden side-to-side attack.
+      if (monster.dashTimer <= 0 && monster.dashCooldown <= 0 && distance < 410) {
+        const angle = Math.atan2(dy, dx);
+        const dashAngle = angle + monster.dashSide * .72;
+        monster.dashVX = Math.cos(dashAngle);
+        monster.dashVY = Math.sin(dashAngle);
+        monster.dashTimer = .24;
+        monster.dashCooldown = 2.1 + Math.random() * 1.25;
+        monster.dashSide *= -1;
+      }
+      if (monster.dashTimer > 0) {
+        moveX = monster.dashVX;
+        moveY = monster.dashVY;
+      }
     } else {
       if (monster.wanderTimer <= 0 || Math.hypot(monster.wanderX - monster.x, monster.wanderY - monster.y) < 18) {
         const target = chooseWanderPoint(monster);
@@ -1239,9 +1286,10 @@ function update(dt) {
       moveX = wanderDx / wanderDistance;
       moveY = wanderDy / wanderDistance;
     }
+    if (Math.hypot(moveX, moveY) > .01) monster.facing = Math.atan2(moveY, moveX);
 
     if (distance > player.radius + monster.radius + 4) {
-      const speedFactor = monster.isAggro ? 1 : .3;
+      const speedFactor = monster.dashTimer > 0 ? 4.8 : (monster.isAggro ? 1.12 : .3);
       const nextX = monster.x + moveX * monster.speed * speedFactor * dt;
       const nextY = monster.y + moveY * monster.speed * speedFactor * dt;
       if (isWalkable(nextX, nextY, monster.radius)) {
@@ -1251,8 +1299,9 @@ function update(dt) {
         if (isWalkable(nextX, monster.y, monster.radius)) monster.x = nextX;
         if (isWalkable(monster.x, nextY, monster.radius)) monster.y = nextY;
         monster.wanderTimer = Math.min(monster.wanderTimer, .25);
+        if (monster.dashTimer > 0) monster.dashTimer = 0;
       }
-    } else if (monster.attackCooldown <= 0 && player.invulnerable <= 0 && hasLineOfSight(monster.x, monster.y, player.x, player.y)) {
+    } else if (monster.attackCooldown <= 0 && player.invulnerable <= 0 && visibleToBee) {
       player.hp -= monster.damage;
       player.lastDamager = monster.name;
       player.hitFlash = .22;
@@ -1360,43 +1409,57 @@ function drawBiome(zone, index, cameraX, cameraY) {
   const right = point.x + zone.width;
   const bottom = point.y + zone.height;
   if (right < -80 || point.x > window.innerWidth + 80 || bottom < -80 || point.y > window.innerHeight + 80) return;
-  ctx.save();
-  ctx.globalAlpha = .9;
-  ctx.fillStyle = zone.ground;
+  // Every biome shares the same garden grass; only the earthy maze layout changes.
+  ctx.fillStyle = '#47784a';
   ctx.fillRect(point.x, point.y, zone.width, zone.height);
-  ctx.globalAlpha = .20;
-  ctx.fillStyle = zone.color;
+  ctx.fillStyle = 'rgba(177,213,135,.035)';
   ctx.fillRect(point.x, point.y, zone.width, zone.height);
-  // No enclosing chamber outlines: biome floors flow into one another and
-  // the solid winding maze walls define the walkable labyrinth instead.
-  ctx.globalAlpha = .9;
-  ctx.textAlign = 'center';
-  ctx.font = '900 22px Inter, sans-serif';
-  ctx.fillStyle = 'rgba(245,250,240,.66)';
-  ctx.shadowColor = '#0b150e';
-  ctx.shadowBlur = 8;
-  ctx.fillText(zone.name.toUpperCase(), point.x + zone.width / 2, point.y + 74);
-  ctx.font = '800 9px Inter, sans-serif';
-  ctx.fillStyle = zone.color;
-  ctx.fillText(index === 0 ? 'COMMON STARTING BIOME' : `${zone.name.toUpperCase()} BIOME`, point.x + zone.width / 2, point.y + 94);
-  ctx.restore();
 }
 
 function drawMazeWalls(cameraX, cameraY) {
-  for (const wall of MAZE_WALLS) {
+  for (let index = 0; index < MAZE_WALLS.length; index++) {
+    const wall = MAZE_WALLS[index];
     const point = worldToScreen(wall.x, wall.y, cameraX, cameraY);
-    if (point.x + wall.width < -50 || point.x > window.innerWidth + 50 || point.y + wall.height < -50 || point.y > window.innerHeight + 50) continue;
+    if (point.x + wall.width < -60 || point.x > window.innerWidth + 60 || point.y + wall.height < -60 || point.y > window.innerHeight + 60) continue;
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,.38)';
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = '#15251a';
-    ctx.fillRect(point.x, point.y, wall.width, wall.height);
+    // Raised packed-earth embankments instead of flat dark rectangles.
+    ctx.shadowColor = 'rgba(15,20,10,.40)';
+    ctx.shadowBlur = wall.divider ? 16 : 11;
+    ctx.shadowOffsetY = 5;
+    const gradient = wall.width > wall.height
+      ? ctx.createLinearGradient(0, point.y, 0, point.y + wall.height)
+      : ctx.createLinearGradient(point.x, 0, point.x + wall.width, 0);
+    gradient.addColorStop(0, '#9a7044');
+    gradient.addColorStop(.22, '#805a36');
+    gradient.addColorStop(.68, '#67472e');
+    gradient.addColorStop(1, '#493522');
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.roundRect(point.x, point.y, wall.width, wall.height, Math.min(18, wall.divider ? 13 : 9));
+    ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = '#294532';
-    ctx.fillRect(point.x + 5, point.y + 5, Math.max(1, wall.width - 10), Math.max(1, wall.height - 10));
-    ctx.fillStyle = 'rgba(205,232,173,.10)';
-    if (wall.width < wall.height) ctx.fillRect(point.x + 8, point.y + 8, 4, Math.max(1, wall.height - 16));
-    else ctx.fillRect(point.x + 8, point.y + 8, Math.max(1, wall.width - 16), 4);
+    ctx.shadowOffsetY = 0;
+    // Soft grassy top lip and compact soil highlights make the walls read as earth.
+    ctx.strokeStyle = 'rgba(190,151,91,.62)';
+    ctx.lineWidth = wall.divider ? 7 : 5;
+    ctx.beginPath();
+    if (wall.width > wall.height) {
+      ctx.moveTo(point.x + 10, point.y + 6); ctx.lineTo(point.x + wall.width - 10, point.y + 6);
+    } else {
+      ctx.moveTo(point.x + 6, point.y + 10); ctx.lineTo(point.x + 6, point.y + wall.height - 10);
+    }
+    ctx.stroke();
+    const seed = (index + 1) * 17;
+    const longSide = Math.max(wall.width, wall.height);
+    const marks = Math.min(22, Math.floor(longSide / 54));
+    for (let mark = 0; mark < marks; mark++) {
+      const t = ((mark * 37 + seed * 11) % 997) / 997;
+      const u = ((mark * 53 + seed * 7) % 991) / 991;
+      const px = point.x + 8 + (wall.width - 16) * (wall.width > wall.height ? t : u);
+      const py = point.y + 8 + (wall.height - 16) * (wall.height >= wall.width ? t : u);
+      ctx.fillStyle = mark % 2 ? 'rgba(40,29,18,.20)' : 'rgba(224,184,119,.19)';
+      ctx.beginPath(); ctx.ellipse(px, py, 2.3 + (mark % 3), 1.4 + (mark % 2), (mark % 4) * .3, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
 }
@@ -1421,101 +1484,96 @@ function drawGarden(cameraX, cameraY) {
 }
 
 
-// LOCKED v0.5.0 monster art. Keep this renderer unchanged unless explicitly requested.
+// Bee creature art: all current mob rarities share one animated Bee species.
+// The original player renderer remains untouched.
+function drawBeeBody(context, x, y, size, color, wobble = 0, hit = false, facing = 0, boss = false) {
+  const s = Math.max(9, size);
+  context.save();
+  context.translate(x, y + Math.sin(wobble * 2.8) * Math.min(2.8, s * .035));
+  context.rotate(facing || 0);
+  context.globalAlpha = hit ? .94 : 1;
+  context.shadowColor = hit ? '#fff' : color;
+  context.shadowBlur = boss ? Math.min(28, 10 + s * .12) : 7;
+  const flap = Math.sin(wobble * 12) * .20;
+  // Translucent wings flutter above the striped abdomen.
+  context.fillStyle = hit ? 'rgba(255,255,255,.72)' : 'rgba(218,245,255,.78)';
+  context.strokeStyle = 'rgba(255,255,255,.66)';
+  context.lineWidth = Math.max(1, s * .035);
+  for (const side of [-1, 1]) {
+    context.save();
+    context.rotate(side * flap);
+    context.beginPath(); context.ellipse(-s * .12, side * s * .36, s * .29, s * .43, side * -.22, 0, Math.PI * 2); context.fill(); context.stroke();
+    context.restore();
+  }
+  context.shadowBlur = 0;
+  // Abdomen with classic yellow/black bee stripes.
+  const abdomen = context.createRadialGradient(-s * .18, -s * .2, s * .06, 0, 0, s * .78);
+  abdomen.addColorStop(0, hit ? '#fff' : '#ffe77b');
+  abdomen.addColorStop(.55, hit ? '#fff' : '#f5bf35');
+  abdomen.addColorStop(1, hit ? '#eee' : '#b97822');
+  context.fillStyle = abdomen;
+  context.beginPath(); context.ellipse(-s * .10, 0, s * .65, s * .47, 0, 0, Math.PI * 2); context.fill();
+  context.save();
+  context.beginPath(); context.ellipse(-s * .10, 0, s * .65, s * .47, 0, 0, Math.PI * 2); context.clip();
+  context.fillStyle = hit ? '#fff' : '#33271b';
+  context.fillRect(-s * .40, -s * .52, s * .13, s * 1.04);
+  context.fillRect(-s * .02, -s * .52, s * .13, s * 1.04);
+  context.fillRect(s * .34, -s * .52, s * .13, s * 1.04);
+  context.restore();
+  // Rear stinger and tiny legs.
+  context.fillStyle = hit ? '#fff' : '#4b3520';
+  context.beginPath(); context.moveTo(-s * .68, 0); context.lineTo(-s * .94, -s * .10); context.lineTo(-s * .68, s * .12); context.closePath(); context.fill();
+  context.strokeStyle = '#49351e'; context.lineWidth = Math.max(1, s * .045); context.lineCap = 'round';
+  for (const legX of [-.28, .10, .34]) {
+    context.beginPath(); context.moveTo(s * legX, s * .34); context.lineTo(s * (legX - .04), s * .62); context.stroke();
+  }
+  // Head and eyes.
+  context.fillStyle = hit ? '#fff' : '#55391f';
+  context.beginPath(); context.arc(s * .48, -s * .02, s * .31, 0, Math.PI * 2); context.fill();
+  context.fillStyle = hit ? '#777' : '#fff9e8';
+  context.beginPath(); context.arc(s * .56, -s * .11, Math.max(1.7, s * .10), 0, Math.PI * 2); context.fill();
+  context.fillStyle = '#231a13';
+  context.beginPath(); context.arc(s * .59, -s * .11, Math.max(1, s * .045), 0, Math.PI * 2); context.fill();
+  context.strokeStyle = hit ? '#fff' : '#55391f'; context.lineWidth = Math.max(1, s * .045);
+  context.beginPath(); context.moveTo(s * .48, -s * .27); context.quadraticCurveTo(s * .40, -s * .58, s * .59, -s * .61); context.stroke();
+  context.beginPath(); context.moveTo(s * .64, -s * .24); context.quadraticCurveTo(s * .70, -s * .52, s * .82, -s * .49); context.stroke();
+  context.fillStyle = hit ? '#fff' : color;
+  context.beginPath(); context.arc(s * .59, -s * .61, Math.max(1.8, s * .07), 0, Math.PI * 2); context.arc(s * .82, -s * .49, Math.max(1.8, s * .07), 0, Math.PI * 2); context.fill();
+  if (boss) {
+    context.strokeStyle = color; context.lineWidth = Math.max(1.8, s * .055);
+    context.beginPath(); context.arc(0, 0, s * .83, -.75, .65); context.stroke();
+  }
+  context.restore();
+}
+
 function drawMonster(monster, cameraX, cameraY) {
   const point = worldToScreen(monster.x, monster.y, cameraX, cameraY);
   const x = point.x;
-  const y = point.y + Math.sin(monster.wobble) * Math.min(3, monster.radius * .035);
+  const y = point.y;
   const size = monster.radius;
   const flash = monster.hitFlash > 0;
-  const color = flash ? '#ffffff' : monster.color;
-  const sides = 7 + Math.min(5, Math.floor(monster.tierIndex / 2));
-  const spikes = 4 + monster.tierIndex;
-
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(monster.wobble * .035);
-  ctx.shadowColor = flash ? '#ffffff' : monster.color;
-  ctx.shadowBlur = monster.isBoss ? Math.min(38, 18 + size * .06) : 12;
-
-  // Armoured, non-flower monster silhouette.
-  ctx.fillStyle = flash ? '#fff' : shadeColor(monster.color, -42);
-  ctx.beginPath();
-  for (let i = 0; i < sides * 2; i++) {
-    const angle = (Math.PI * 2 * i) / (sides * 2);
-    const r = size * (i % 2 === 0 ? 1.02 : .86);
-    const px = Math.cos(angle) * r;
-    const py = Math.sin(angle) * r;
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.shadowBlur = 0;
-  const gradient = ctx.createRadialGradient(-size * .28, -size * .35, size * .08, 0, 0, size * 1.1);
-  gradient.addColorStop(0, flash ? '#ffffff' : shadeColor(monster.color, 45));
-  gradient.addColorStop(.55, color);
-  gradient.addColorStop(1, flash ? '#e8e8e8' : shadeColor(monster.color, -28));
-  ctx.fillStyle = gradient;
-  ctx.beginPath();
-  ctx.arc(0, 0, size * .79, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Armour ridges/spikes grow with rarity.
-  ctx.fillStyle = flash ? '#fff' : shadeColor(monster.color, -30);
-  for (let i = 0; i < spikes; i++) {
-    const angle = (Math.PI * 2 * i) / spikes + .15;
-    const inner = size * .67;
-    const outer = size * (monster.tierIndex >= 6 ? 1.14 : .98);
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(angle - .19) * inner, Math.sin(angle - .19) * inner);
-    ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
-    ctx.lineTo(Math.cos(angle + .19) * inner, Math.sin(angle + .19) * inner);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Face plate and eyes.
-  ctx.fillStyle = flash ? '#f4f4f4' : 'rgba(12,20,24,.72)';
-  roundedRect(ctx, -size * .43, -size * .17, size * .86, size * .48, Math.max(4, size * .12));
-  ctx.fill();
-  const eyeSize = Math.max(2, size * .105);
-  ctx.fillStyle = flash ? '#777' : '#f4fbef';
-  ctx.beginPath();
-  ctx.arc(-size * .17, size * .02, eyeSize, 0, Math.PI * 2);
-  ctx.arc(size * .17, size * .02, eyeSize, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#17211b';
-  ctx.beginPath();
-  ctx.arc(-size * .15, size * .02, eyeSize * .42, 0, Math.PI * 2);
-  ctx.arc(size * .19, size * .02, eyeSize * .42, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = flash ? '#777' : 'rgba(10,18,18,.8)';
-  ctx.lineWidth = Math.max(1.5, size * .035);
-  ctx.beginPath();
-  ctx.moveTo(-size * .13, size * .25);
-  ctx.lineTo(size * .13, size * .25);
-  ctx.stroke();
-  ctx.restore();
-
+  drawBeeBody(ctx, x, y, size, monster.color, monster.wobble, flash, monster.facing || 0, monster.isBoss);
   ctx.save();
   ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.max(9, Math.min(16, size * .17))}px Inter, sans-serif`;
+  ctx.font = `900 ${Math.max(9, Math.min(15, size * .15))}px Inter, sans-serif`;
   ctx.fillStyle = flash ? '#fff' : monster.color;
-  ctx.shadowColor = '#09120c';
-  ctx.shadowBlur = 5;
-  ctx.fillText(monster.rarity.toUpperCase(), x, y - size - 14);
-  const barWidth = Math.max(46, Math.min(190, size * 2.45));
-  const barY = y + size + 8;
-  ctx.fillStyle = 'rgba(0,0,0,.68)';
-  roundedRect(ctx, x - barWidth / 2, barY, barWidth, 7, 4);
-  ctx.fill();
-  ctx.fillStyle = monster.color;
-  roundedRect(ctx, x - barWidth / 2, barY, barWidth * Math.max(0, monster.hp / monster.maxHp), 7, 4);
-  ctx.fill();
-  ctx.font = `800 ${Math.max(8, Math.min(11, size * .085))}px Inter, sans-serif`;
-  ctx.fillStyle = '#f2f5ed';
-  ctx.fillText(`${numberFormat.format(Math.ceil(monster.hp))} / ${numberFormat.format(monster.maxHp)} HP`, x, barY + 17);
+  ctx.shadowColor = '#172115'; ctx.shadowBlur = 6;
+  const barWidth = Math.max(50, Math.min(194, size * 2.25));
+  const barY = y + size * .76 + 12;
+  ctx.fillText(monster.rarity.toUpperCase(), x, barY - 5);
+  const barH = Math.max(11, Math.min(17, size * .19));
+  ctx.fillStyle = 'rgba(9,16,10,.88)';
+  roundedRect(ctx, x - barWidth / 2, barY, barWidth, barH, 5); ctx.fill();
+  const ratio = Math.max(0, Math.min(1, monster.hp / monster.maxHp));
+  const fillW = Math.max(0, (barWidth - 3) * ratio);
+  if (fillW > 0) {
+    ctx.fillStyle = '#70d66f';
+    roundedRect(ctx, x - barWidth / 2 + 1.5, barY + 1.5, fillW, barH - 3, 4); ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+  ctx.font = `900 ${Math.max(7, Math.min(10, barH * .68))}px Inter, sans-serif`;
+  ctx.fillStyle = ratio > .36 ? '#17331b' : '#f5f8ee';
+  ctx.fillText(`${numberFormat.format(Math.ceil(monster.hp))} / ${numberFormat.format(monster.maxHp)}`, x, barY + barH * .74);
   ctx.restore();
 }
 
@@ -1589,24 +1647,18 @@ function drawClassicAvatarBody(context, radius, hit = false, equipped = false, s
   }
 }
 
-// LOCKED v0.5.0 player art. Keep this renderer unchanged unless explicitly requested.
+// Preserve the v0.5.0 player body, glow/reflection and eye art. Only the sword and rounded hand turn.
 function drawPlayer(cameraX, cameraY) {
   const player = game.player;
   const point = worldToScreen(player.x, player.y, cameraX, cameraY);
   const x = point.x;
   const y = point.y;
   const hit = player.hitFlash > 0;
+
+  // Keep the player's body, reflection and eyes facing the screen.
+  // Only the weapon arm/sword rotates toward the attack direction.
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(player.facing);
-  if (player.swing > 0) {
-    ctx.strokeStyle = `rgba(247,255,235,${Math.min(1, player.swing / .22)})`;
-    ctx.lineWidth = 5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, 0, 58, -.94, .94);
-    ctx.stroke();
-  }
   ctx.shadowColor = hit ? '#fff' : '#9ee9d2';
   ctx.shadowBlur = hit ? 28 : 18;
   const body = hit ? '#ffffff' : '#65c9bd';
@@ -1627,17 +1679,31 @@ function drawPlayer(cameraX, cameraY) {
   ctx.fillStyle = hit ? '#fff' : '#183b43';
   roundedRect(ctx, -10, -5, 20, 11, 5);
   ctx.fill();
+  // Eyes stay fixed and do not rotate with the sword.
   ctx.fillStyle = hit ? '#aaa' : '#f2fff1';
   ctx.beginPath();
   ctx.arc(-4, 0, 2, 0, Math.PI * 2);
   ctx.arc(4, 0, 2, 0, Math.PI * 2);
   ctx.fill();
 
-  // The sword is drawn only while it is equipped in the bottom weapon slot.
   if (game.equippedSwordId) {
+    const swingDuration = player.swingDuration || .23;
+    const swingProgress = player.swing > 0 ? 1 - player.swing / swingDuration : 1;
+    const swingOffset = player.swing > 0 ? (-.78 + swingProgress * 1.56) : 0;
     ctx.save();
+    ctx.rotate(player.facing + swingOffset);
+
+    // Preserve the familiar curved sword-swing trail.
+    if (player.swing > 0) {
+      ctx.strokeStyle = `rgba(247,255,235,${Math.min(1, player.swing / .22)})`;
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, 58, -.94, .94);
+      ctx.stroke();
+    }
+
     ctx.translate(10, 0);
-    ctx.rotate(-.28);
     ctx.lineCap = 'round';
     ctx.strokeStyle = '#9b6b3d';
     ctx.lineWidth = 5;
@@ -1647,6 +1713,16 @@ function drawPlayer(cameraX, cameraY) {
     ctx.strokeStyle = '#ead7a8';
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(18, -10); ctx.lineTo(18, 10); ctx.stroke();
+
+    // A small rounded hand grips the hilt; it follows only the weapon.
+    const hand = ctx.createRadialGradient(16, -3, 1, 19, 0, 8);
+    hand.addColorStop(0, hit ? '#fff' : '#e8f4d9');
+    hand.addColorStop(.72, hit ? '#eee' : '#8bc6a7');
+    hand.addColorStop(1, hit ? '#ccc' : '#376d5e');
+    ctx.fillStyle = hand;
+    ctx.strokeStyle = hit ? '#fff' : '#d7f4df';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(19, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
   ctx.restore();
@@ -1658,8 +1734,6 @@ function drawPlayer(cameraX, cameraY) {
   ctx.fillText(game.name, x, y - 30);
   ctx.restore();
 }
-
-
 
 
 
@@ -1744,11 +1818,11 @@ function drawMinimap() {
   const mapY = y => pad + ((y - WORLD.top) / WORLD_HEIGHT) * mapH;
   for (const zone of ZONES) {
     miniCtx.globalAlpha = .74;
-    miniCtx.fillStyle = zone.color;
+    miniCtx.fillStyle = '#47784a';
     miniCtx.fillRect(mapX(zone.left), mapY(zone.top), zone.width / WORLD_WIDTH * mapW, zone.height / WORLD_HEIGHT * mapH);
   }
   miniCtx.globalAlpha = 1;
-  miniCtx.fillStyle = '#15251a';
+  miniCtx.fillStyle = '#805a36';
   for (const wall of MAZE_WALLS) {
     miniCtx.fillRect(mapX(wall.x), mapY(wall.y), Math.max(1, wall.width / WORLD_WIDTH * mapW), Math.max(1, wall.height / WORLD_HEIGHT * mapH));
   }
@@ -1774,8 +1848,25 @@ function draw() {
   for (const monster of game.monsters) drawMonster(monster, cameraX, cameraY);
   for (const remote of remotePlayers.values()) drawRemotePlayer(remote, cameraX, cameraY);
   drawParticlesAndNumbers(cameraX, cameraY);
-  if (!game.dead) drawPlayer(cameraX, cameraY);
+  if (!game.dead) {
+    drawPlayer(cameraX, cameraY);
+    drawLocalPlayerStatus(cameraX, cameraY);
+  }
   drawCanvasHud();
+}
+
+function drawLocalPlayerStatus(cameraX, cameraY) {
+  const player = game.player;
+  const point = worldToScreen(player.x, player.y, cameraX, cameraY);
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = '900 9px Inter, sans-serif';
+  ctx.fillStyle = '#d9f5c6'; ctx.shadowColor = '#0b160e'; ctx.shadowBlur = 5;
+  ctx.fillText(`LEVEL ${player.level}`, point.x, point.y - 43);
+  const width = 54, y = point.y + player.radius + 8;
+  ctx.fillStyle = 'rgba(0,0,0,.75)'; roundedRect(ctx, point.x - width / 2, y, width, 7, 4); ctx.fill();
+  ctx.fillStyle = '#e56e79'; roundedRect(ctx, point.x - width / 2 + 1, y + 1, (width - 2) * Math.max(0, player.hp / player.maxHp), 5, 3); ctx.fill();
+  ctx.restore();
 }
 
 
@@ -1858,111 +1949,127 @@ function drawCanvasHud() {
   if (!game) return;
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const compact = w < 700;
+  const compact = w < 760 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && w < 1024);
   canvasUi.hits = [];
 
   const topGradient = ctx.createLinearGradient(0, 0, 0, 92);
-  topGradient.addColorStop(0, 'rgba(8,17,11,.92)');
-  topGradient.addColorStop(1, 'rgba(8,17,11,.38)');
-  ctx.fillStyle = topGradient;
-  ctx.fillRect(0, 0, w, 88);
-  ctx.strokeStyle = 'rgba(189,222,185,.12)';
-  ctx.beginPath(); ctx.moveTo(0, 87.5); ctx.lineTo(w, 87.5); ctx.stroke();
-  canvasText(game.name, 16, 22, 12, '#f2f6ed', 900);
-  canvasText(`LVL ${game.player.level}`, 216, 22, 10, '#b8e995', 900, 'right');
-  const barX = 16, barW = compact ? 174 : 214;
-  canvasText('HEALTH', barX, 39, 8, '#c2d1bc', 900);
-  canvasText(`${Math.ceil(game.player.hp)} / ${game.player.maxHp}`, barX + barW, 39, 8, '#dbe6d5', 800, 'right');
-  ctx.fillStyle = 'rgba(255,255,255,.13)'; roundedRect(ctx, barX, 44, barW, 6, 4); ctx.fill();
-  ctx.fillStyle = '#e56e79'; roundedRect(ctx, barX, 44, barW * Math.max(0, game.player.hp / game.player.maxHp), 6, 4); ctx.fill();
-  const xpW = Math.max(98, barW - 74);
-  canvasText('XP', barX, 65, 8, '#c2d1bc', 900);
-  canvasText(`${game.player.xp} / ${game.player.nextXp}`, barX + xpW, 65, 8, '#dbe6d5', 800, 'right');
-  ctx.fillStyle = 'rgba(255,255,255,.13)'; roundedRect(ctx, barX, 70, xpW, 4, 3); ctx.fill();
-  ctx.fillStyle = '#a9df85'; roundedRect(ctx, barX, 70, xpW * Math.max(0, game.player.xp / game.player.nextXp), 4, 3); ctx.fill();
-  const levelX = barX + xpW + 12;
-  const levelW = barW - xpW - 12;
-  canvasPanel(levelX, 58, levelW, 20, 'rgba(169,223,133,.12)', 'rgba(169,223,133,.38)', 5);
-  canvasText(`LEVEL ${game.player.level}`, levelX + levelW / 2, 71, 7, '#c7eead', 900, 'center');
+  topGradient.addColorStop(0, 'rgba(8,17,11,.94)');
+  topGradient.addColorStop(1, 'rgba(8,17,11,.30)');
+  ctx.fillStyle = topGradient; ctx.fillRect(0, 0, w, 88);
+  ctx.strokeStyle = 'rgba(189,222,185,.12)'; ctx.beginPath(); ctx.moveTo(0, 87.5); ctx.lineTo(w, 87.5); ctx.stroke();
+
+  const barX = 14;
+  const barW = compact ? Math.min(160, Math.max(112, w * .43)) : 214;
+  canvasText(game.name, barX, 19, compact ? 10 : 12, '#f2f6ed', 900);
+  canvasText(`LVL ${game.player.level}`, barX + barW, 19, 9, '#b8e995', 900, 'right');
+  canvasText('HEALTH', barX, 35, 7, '#c2d1bc', 900);
+  canvasText(`${Math.ceil(game.player.hp)} / ${game.player.maxHp}`, barX + barW, 35, 7, '#dbe6d5', 800, 'right');
+  ctx.fillStyle = 'rgba(255,255,255,.13)'; roundedRect(ctx, barX, 40, barW, 6, 4); ctx.fill();
+  ctx.fillStyle = '#e56e79'; roundedRect(ctx, barX, 40, barW * Math.max(0, game.player.hp / game.player.maxHp), 6, 4); ctx.fill();
+  const xpW = Math.max(72, barW - 54);
+  canvasText('XP', barX, 61, 7, '#c2d1bc', 900);
+  canvasText(`${game.player.xp} / ${game.player.nextXp}`, barX + xpW, 61, 7, '#dbe6d5', 800, 'right');
+  ctx.fillStyle = 'rgba(255,255,255,.13)'; roundedRect(ctx, barX, 66, xpW, 4, 3); ctx.fill();
+  ctx.fillStyle = '#a9df85'; roundedRect(ctx, barX, 66, xpW * Math.max(0, game.player.xp / game.player.nextXp), 4, 3); ctx.fill();
 
   const status = networkReady ? `${remotePlayers.size + 1} ONLINE` : (onlineLabel.textContent || 'SETUP REQUIRED');
-  canvasText(status, w - 66, 25, compact ? 7 : 8, networkReady ? '#a9df85' : '#aab7a5', 900, 'right');
-  canvasButton('×', w - 50, 8, 38, 38, 'back', false, true, 24);
-  canvasText(`${Math.round(smoothedFps || 0)} FPS  ·  ${Math.round(currentFrameMs)} MS`, w - 12, 62, 8, '#b7c9b0', 800, 'right');
+  canvasText(status, w - 58, 20, compact ? 6.5 : 8, networkReady ? '#a9df85' : '#aab7a5', 900, 'right');
+  canvasButton('×', w - 46, 7, 36, 36, 'back', false, true, 24);
+  canvasText(`${Math.round(smoothedFps || 0)} FPS · ${Math.round(currentFrameMs)} MS`, w - 10, 59, compact ? 7 : 8, '#b7c9b0', 800, 'right');
 
-  const chatW = compact ? Math.min(228, w - 28) : Math.min(310, Math.max(250, w * .25));
-  const chatH = compact ? 120 : 134;
-  const chatX = 14;
-  const chatY = h - (compact ? 218 : 222);
-  canvasPanel(chatX, chatY, chatW, chatH, 'rgba(8,17,11,.83)', 'rgba(189,222,185,.18)', 8);
-  canvasText('GARDEN CHAT', chatX + 10, chatY + 17, 8, '#b8d6a6', 900);
-  canvasText(networkReady ? `${remotePlayers.size + 1} ONLINE` : 'LOCAL CHAT', chatX + chatW - 10, chatY + 17, 7, '#8fa38b', 800, 'right');
-  const messages = [...chatLines.children].slice(-4);
-  let lineY = chatY + 36;
-  for (const line of messages) {
-    const isBoss = line.classList.contains('boss');
-    const isUser = line.classList.contains('user');
-    canvasText(line.textContent.slice(0, compact ? 36 : 52), chatX + 10, lineY, 9, isBoss ? '#ffdc82' : (isUser ? '#e4eddf' : '#b5d99a'), isBoss ? 900 : 600);
-    lineY += 16;
-  }
-  const inputY = chatY + chatH - 32;
-  canvasPanel(chatX + 8, inputY, chatW - 44, 24, canvasUi.chatFocused ? 'rgba(30,53,35,.96)' : 'rgba(255,255,255,.055)', canvasUi.chatFocused ? 'rgba(169,223,133,.72)' : 'rgba(189,222,185,.16)', 5);
-  const inputText = chatInput.value || (canvasUi.chatFocused ? '' : 'Click here to type a message...');
-  canvasText(inputText.slice(0, compact ? 24 : 37) || ' ', chatX + 15, inputY + 16, 8, chatInput.value ? '#edf5e9' : '#82967e', 500);
-  canvasButton('➤', chatX + chatW - 32, inputY, 24, 24, 'chat-send', true, false, 12);
-  uiHit('chat', chatX + 5, inputY - 2, chatW - 54, 29);
-
-  const toggleX = 14;
-  const toggleW = compact ? 118 : 136;
-  const toggleH = 33;
-  const swordY = h - 82;
-  const mobsY = h - 43;
-  canvasButton('⚔  SWORDS  [Z]', toggleX, swordY, toggleW, toggleH, 'swords');
-  canvasButton('👾  MOBS  [V]', toggleX, mobsY, toggleW, toggleH, 'mobs');
-
+  const equipped = game.inventory.find(item => item.id === game.equippedSwordId) || null;
   const slotSize = compact ? 58 : 68;
   const slotX = Math.round(w / 2 - slotSize / 2);
-  const slotY = h - slotSize - 12;
-  const equipped = game.inventory.find(item => item.id === game.equippedSwordId) || null;
-  const isSlotHover = canvasUi.hoverKey === 'weapon-slot' || (canvasUi.drag && canvasUi.drag.moved);
-  const slotStroke = canvasUi.pressedKey === 'weapon-slot' ? '#ffffff' : (isSlotHover ? '#a9df85' : (equipped ? equipped.color : 'rgba(190,207,185,.52)'));
-  canvasPanel(slotX, slotY, slotSize, slotSize, isSlotHover ? 'rgba(33,66,39,.97)' : 'rgba(9,18,12,.90)', slotStroke, 10);
-  if (equipped) {
-    drawSwordIconAt(ctx, slotX + slotSize / 2, slotY + slotSize / 2, slotSize * .56, equipped.color || '#c99b60');
+  const slotY = h - slotSize - (compact ? 10 : 13);
+
+  if (compact) {
+    // Portrait layout: SWORDS -> MOBS -> compact Garden Chat, stacked in that order.
+    // Short landscape screens use a horizontal pair to preserve space above the touch pad.
+    const shortScreen = h < 520;
+    if (shortScreen) {
+      canvasButton('⚔ SWORDS', 14, 96, 88, 34, 'swords', false, false, 8);
+      canvasButton('🐝 MOBS', 108, 96, 82, 34, 'mobs', false, false, 8);
+    } else {
+      canvasButton('⚔ SWORDS', 14, 96, 88, 36, 'swords', false, false, 8);
+      canvasButton('🐝 MOBS', 14, 138, 82, 36, 'mobs', false, false, 8);
+    }
+    const chatX = 14, chatY = shortScreen ? 138 : 182, chatW = 178, chatH = shortScreen ? 54 : 76;
+    canvasPanel(chatX, chatY, chatW, chatH, 'rgba(8,17,11,.80)', 'rgba(189,222,185,.16)', 7);
+    canvasText('GARDEN CHAT', chatX + 8, chatY + 13, 7, '#b8d6a6', 900);
+    const messages = [...chatLines.children].slice(shortScreen ? -1 : -2);
+    let lineY = chatY + 28;
+    for (const line of messages) { canvasText(line.textContent.slice(0, 28), chatX + 8, lineY, 7, line.classList.contains('boss') ? '#ffdc82' : '#dbe6d5', 650); lineY += 12; }
+    const inputY = chatY + chatH - 21;
+    canvasPanel(chatX + 6, inputY, chatW - 36, 16, canvasUi.chatFocused ? 'rgba(30,53,35,.96)' : 'rgba(255,255,255,.055)', 'rgba(189,222,185,.16)', 4);
+    const inputText = chatInput.value || (canvasUi.chatFocused ? '' : 'Type message...');
+    canvasText(inputText.slice(0, 23) || ' ', chatX + 11, inputY + 11, 7, chatInput.value ? '#edf5e9' : '#82967e', 500);
+    canvasButton('➤', chatX + chatW - 26, inputY, 20, 16, 'chat-send', true, false, 9);
+    uiHit('chat', chatX + 4, inputY - 2, chatW - 36, 20);
+
+    // Minimap at the top-right so it never collides with movement controls.
+    drawMinimap();
+    const mapSize = 92, frame = 102, mapX = w - frame - 10, mapY = 96;
+    canvasPanel(mapX, mapY, frame, frame + 17, 'rgba(8,17,11,.84)', 'rgba(189,222,185,.22)', 8);
+    ctx.drawImage(minimap, mapX + 5, mapY + 5, mapSize, mapSize);
+    canvasText('GARDEN', mapX + frame / 2, mapY + mapSize + 14, 7, '#b3c8aa', 900, 'center');
+
+    // Larger thumb controls; separate pointers let the player move and attack simultaneously.
+    const bx = 8, d = shortScreen ? 38 : 42, gap = 4, by = h - (shortScreen ? 118 : 158);
+    canvasButton('▲', bx + d + gap, by, d, d, 'move-up', false, false, 14);
+    canvasButton('◀', bx, by + d + gap, d, d, 'move-left', false, false, 14);
+    canvasButton('▼', bx + d + gap, by + d + gap, d, d, 'move-down', false, false, 14);
+    canvasButton('▶', bx + (d + gap) * 2, by + d + gap, d, d, 'move-right', false, false, 14);
+    const attackSize = shortScreen ? 60 : 70;
+    const ax = w - attackSize - 18, ay = h - attackSize - (shortScreen ? 20 : 54);
+    ctx.save();
+    const attackHover = canvasUi.hoverKey === 'mobile-attack' || canvasUi.pressedKey === 'mobile-attack';
+    ctx.fillStyle = attackHover ? 'rgba(169,223,133,.42)' : 'rgba(8,17,11,.85)';
+    ctx.strokeStyle = attackHover ? '#d7f6c7' : 'rgba(189,222,185,.55)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ax + attackSize / 2, ay + attackSize / 2, attackSize / 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    canvasText('⚔', ax + attackSize / 2, ay + attackSize / 2 + 8, shortScreen ? 22 : 26, '#f2f7eb', 900, 'center');
+    ctx.restore();
+    uiHit('mobile-attack', ax, ay, attackSize, attackSize);
+  } else {
+    // Desktop: SWORDS and MOBS are stacked above the compact chat panel.
+    const toggleY = h - 222;
+    canvasButton('⚔  SWORDS  [Z]', 14, toggleY, 136, 34, 'swords');
+    canvasButton('🐝  MOBS  [V]', 14, toggleY + 40, 136, 34, 'mobs');
+    const chatX = 14, chatY = h - 136, chatW = 286, chatH = 118;
+    canvasPanel(chatX, chatY, chatW, chatH, 'rgba(8,17,11,.83)', 'rgba(189,222,185,.18)', 8);
+    canvasText('GARDEN CHAT', chatX + 10, chatY + 17, 8, '#b8d6a6', 900);
+    canvasText(networkReady ? `${remotePlayers.size + 1} ONLINE` : 'LOCAL CHAT', chatX + chatW - 10, chatY + 17, 7, '#8fa38b', 800, 'right');
+    const messages = [...chatLines.children].slice(-3);
+    let lineY = chatY + 36;
+    for (const line of messages) { canvasText(line.textContent.slice(0, 47), chatX + 10, lineY, 8, line.classList.contains('boss') ? '#ffdc82' : '#dbe6d5', 650); lineY += 15; }
+    const inputY = chatY + chatH - 30;
+    canvasPanel(chatX + 8, inputY, chatW - 44, 22, canvasUi.chatFocused ? 'rgba(30,53,35,.96)' : 'rgba(255,255,255,.055)', 'rgba(189,222,185,.16)', 5);
+    const inputText = chatInput.value || (canvasUi.chatFocused ? '' : 'Click here to type a message...');
+    canvasText(inputText.slice(0, 38) || ' ', chatX + 15, inputY + 15, 8, chatInput.value ? '#edf5e9' : '#82967e', 500);
+    canvasButton('➤', chatX + chatW - 32, inputY, 24, 22, 'chat-send', true, false, 12);
+    uiHit('chat', chatX + 5, inputY - 2, chatW - 54, 27);
+
+    drawMinimap();
+    const mapSize = 132, frame = 144, mapX = w - frame - 12, mapY = h - frame - 12;
+    canvasPanel(mapX, mapY, frame, frame + 18, 'rgba(8,17,11,.84)', 'rgba(189,222,185,.22)', 8);
+    ctx.drawImage(minimap, mapX + 6, mapY + 6, mapSize, mapSize);
+    canvasText('GARDEN', mapX + frame / 2, mapY + mapSize + 15, 7, '#b3c8aa', 900, 'center');
   }
+
+  canvasPanel(slotX, slotY, slotSize, slotSize,
+    canvasUi.hoverKey === 'weapon-slot' || (canvasUi.drag && canvasUi.drag.moved) ? 'rgba(33,66,39,.97)' : 'rgba(9,18,12,.90)',
+    canvasUi.pressedKey === 'weapon-slot' ? '#ffffff' : (equipped ? equipped.color : 'rgba(190,207,185,.52)'), 10);
+  if (equipped) drawSwordIconAt(ctx, slotX + slotSize / 2, slotY + slotSize / 2, slotSize * .56, equipped.color || '#c99b60');
   canvasText('1', slotX + 7, slotY + 12, 8, '#8da18a', 900);
   uiHit('weapon-slot', slotX, slotY, slotSize, slotSize);
 
-  // Touch movement controls are also Canvas controls, never DOM buttons.
-  if (compact) {
-    const bx = w - 126, by = h - 126, d = 34, gap = 4;
-    canvasButton('▲', bx + d + gap, by, d, d, 'move-up', false, false, 12);
-    canvasButton('◀', bx, by + d + gap, d, d, 'move-left', false, false, 12);
-    canvasButton('▼', bx + d + gap, by + d + gap, d, d, 'move-down', false, false, 12);
-    canvasButton('▶', bx + (d + gap) * 2, by + d + gap, d, d, 'move-right', false, false, 12);
-  }
-
-  drawMinimap();
-  const mapSize = compact ? 104 : 132;
-  const mapFrame = mapSize + 12;
-  const mapX = w - mapFrame - 12;
-  const mapY = h - mapFrame - 12;
-  canvasPanel(mapX, mapY, mapFrame, mapFrame + 18, 'rgba(8,17,11,.84)', 'rgba(189,222,185,.22)', 8);
-  ctx.drawImage(minimap, mapX + 6, mapY + 6, mapSize, mapSize);
-  canvasText('WORLD MAP', mapX + mapFrame / 2, mapY + mapSize + 15, 7, '#b3c8aa', 900, 'center');
 
   if (!swordsPanel.hidden) drawCanvasInventoryPanel('swords', w, h, compact);
   if (!mobsPanel.hidden) drawCanvasInventoryPanel('mobs', w, h, compact);
 
   if (canvasUi.drag) {
     const sword = game.inventory.find(item => item.id === canvasUi.drag.swordId);
-    if (sword) {
-      ctx.save(); ctx.globalAlpha = .9; ctx.shadowColor = sword.color; ctx.shadowBlur = 16;
-      drawSwordIconAt(ctx, pointer.x, pointer.y, 52, sword.color || '#c99b60'); ctx.restore();
-      canvasText('DROP IN SLOT', pointer.x, pointer.y + 38, 8, '#e9f7db', 900, 'center');
-    }
+    if (sword) { ctx.save(); ctx.globalAlpha = .9; ctx.shadowColor = sword.color; ctx.shadowBlur = 16; drawSwordIconAt(ctx, pointer.x, pointer.y, 52, sword.color || '#c99b60'); ctx.restore(); canvasText('DROP IN SLOT', pointer.x, pointer.y + 38, 8, '#e9f7db', 900, 'center'); }
   }
-
   if (game.dead) drawCanvasDeathScreen(w, h);
   if (isReturningToMenu) drawCanvasLoading(w, h);
 }
@@ -1974,31 +2081,6 @@ function drawSwordIconAt(context, centerX, centerY, size, color) {
   context.restore();
 }
 
-function drawMonsterCollectionArt(tierIndex, centerX, centerY, clipX, clipY, clipW, clipH, w, h, unlocked) {
-  const rarity = RARITIES[tierIndex];
-  const preview = {
-    tierIndex, zoneIndex: tierIndex, rarity: rarity.name, name: `${rarity.name} ${rarity.kind}`,
-    kind: rarity.kind, color: rarity.color, hp: rarity.hp, maxHp: rarity.hp,
-    speed: rarity.speed, damage: rarity.damage, xp: rarity.xp, radius: 25,
-    x: centerX - w / 2, y: centerY - h / 2, homeX: 0, homeY: 0, wanderX: 0, wanderY: 0,
-    wanderTimer: 0, attackCooldown: 0, hitFlash: 0, wobble: 0, aggroRange: 0,
-    aggroLeashRange: 0, isAggro: false, isBoss: false, vx: 0, vy: 0
-  };
-  ctx.save();
-  ctx.beginPath(); ctx.rect(clipX, clipY, clipW, clipH); ctx.clip();
-  // Keep the original monster drawing unchanged, but scale its portrait around
-  // the exact centre so even the largest rarity silhouettes fit their tile.
-  ctx.translate(centerX, centerY);
-  ctx.scale(.82, .82);
-  ctx.translate(-centerX, -centerY);
-  ctx.globalAlpha = unlocked ? 1 : .23;
-  // drawMonster uses worldToScreen; offset the preview so its screen point is
-  // exactly (centerX, centerY), regardless of the viewport dimensions.
-  preview.x = centerX - window.innerWidth / 2;
-  preview.y = centerY - window.innerHeight / 2;
-  drawMonster(preview, 0, 0);
-  ctx.restore();
-}
 
 function drawCanvasTooltip(x, y, width, lines) {
   const height = 16 + lines.length * 15;
@@ -2008,13 +2090,13 @@ function drawCanvasTooltip(x, y, width, lines) {
 
 function drawCanvasInventoryPanel(type, w, h, compact) {
   const isSwords = type === 'swords';
-  const width = Math.min(w - 28, compact ? 330 : 390);
-  const x = 14;
-  const height = isSwords ? 164 : 222;
-  const y = Math.max(96, h - (isSwords ? 264 : 322));
+  const width = isSwords ? Math.min(w - 28, compact ? 344 : 390) : Math.min(w - 24, compact ? 420 : 720);
+  const x = (w - width) / 2;
+  const height = isSwords ? 166 : 216;
+  const y = compact ? Math.max(112, (h - height) / 2) : Math.max(96, h - height - 116);
   canvasPanel(x, y, width, height, 'rgba(8,17,11,.97)', 'rgba(189,222,185,.36)', 10);
-  canvasText(isSwords ? '⚔  SWORDS' : '👾  MOBS', x + 14, y + 23, 11, '#f0f6eb', 900);
-  canvasText(isSwords ? 'DRAG A SWORD TO SLOT 1' : 'DISCOVERED CREATURES', x + width - 42, y + 22, 7, '#8fa38b', 800, 'right');
+  canvasText(isSwords ? '⚔  SWORDS' : '🐝  BEE COLLECTION', x + 14, y + 23, 11, '#f0f6eb', 900);
+  canvasText(isSwords ? 'DRAG A SWORD TO SLOT 1' : 'DEFEAT BEES TO FILL A SLOT', x + width - 42, y + 22, 7, '#8fa38b', 800, 'right');
   uiHit('panel-block', x + 2, y + 30, width - 4, height - 32, { key: `${type}-panel` });
   canvasButton('×', x + width - 32, y + 5, 24, 24, `${type}-close`, false, true, 16);
 
@@ -2024,53 +2106,57 @@ function drawCanvasInventoryPanel(type, w, h, compact) {
       canvasText(game.equippedSwordId ? 'Your sword is equipped in the bottom slot.' : 'No swords in your inventory.', x + 14, y + 86, 9, '#9bac96', 600);
       return;
     }
-    const cols = 4;
+    const cols = Math.min(4, available.length);
     const gap = 8;
     const cellW = Math.floor((width - 28 - gap * (cols - 1)) / cols);
-    const cellH = 112;
     let swordTooltip = null;
     available.slice(0, 8).forEach((sword, index) => {
       const col = index % cols, row = Math.floor(index / cols);
       const cx = x + 14 + col * (cellW + gap);
-      const cy = y + 40 + row * cellH;
+      const cy = y + 40 + row * 58;
       const hovered = canvasUi.hoverKey === sword.id;
-      canvasPanel(cx, cy, cellW, 104, hovered ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.045)', sword.color || '#a7aaa3', 8);
-      const iconSize = Math.min(48, cellW * .66);
-      drawSwordIconAt(ctx, cx + cellW / 2, cy + 39, iconSize, sword.color || '#c99b60');
-      canvasText(sword.name.slice(0, 14), cx + cellW / 2, cy + 82, 8, '#edf5e9', 800, 'center');
-      canvasText(sword.rarity, cx + cellW / 2, cy + 94, 7, sword.color || '#c99b60', 800, 'center');
-      uiHit('sword-item', cx, cy, cellW, 104, { swordId: sword.id, key: sword.id });
+      canvasPanel(cx, cy, cellW, 52, hovered ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.045)', sword.color || '#a7aaa3', 8);
+      const iconSize = Math.min(42, cellW * .66);
+      drawSwordIconAt(ctx, cx + cellW / 2, cy + 26, iconSize, sword.color || '#c99b60');
+      uiHit('sword-item', cx, cy, cellW, 52, { swordId: sword.id, key: sword.id });
       if (hovered) swordTooltip = { sword, cx, cy, cellW };
     });
     if (swordTooltip) {
       const tipW = 112;
       const tipX = Math.max(8, Math.min(w - tipW - 8, swordTooltip.cx + swordTooltip.cellW / 2 - tipW / 2));
-      const tipY = Math.min(h - 32, swordTooltip.cy + 106);
+      const tipY = Math.min(h - 32, swordTooltip.cy + 54);
       drawCanvasTooltip(tipX, tipY, tipW, [{ text: `Damage: ${swordTooltip.sword.damage}`, color: '#ff696f' }]);
     }
     return;
   }
 
-  const cols = 5;
+  const tiers = MOB_COLLECTION_TIERS;
+  const cols = 7;
   const gap = 5;
   const cellW = (width - 24 - gap * (cols - 1)) / cols;
-  const cellH = 84;
   let mobTooltip = null;
-  RARITIES.forEach((rarity, index) => {
-    const col = index % cols, row = Math.floor(index / cols);
-    const cx = x + 12 + col * (cellW + gap);
-    const cy = y + 39 + row * cellH;
-    const kills = game.killCounts[index] || 0;
+  tiers.forEach((tierIndex, itemIndex) => {
+    const rarity = RARITIES[tierIndex];
+    const column = itemIndex % cols;
+    const row = Math.floor(itemIndex / cols);
+    const cx = x + 12 + column * (cellW + gap);
+    const cellY = y + 39 + row * 82;
+    const kills = game.killCounts[tierIndex] || 0;
     const unlocked = kills > 0;
-    const hovered = canvasUi.hoverKey === `mob-${index}`;
-    canvasPanel(cx, cy, cellW, 78, hovered ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.035)', unlocked ? rarity.color : 'rgba(160,174,157,.22)', 6);
-    const portraitW = Math.min(48, cellW - 8);
-    drawMonsterCollectionArt(index, cx + cellW / 2, cy + 27, cx + 3, cy + 2, cellW - 6, 48, w, h, unlocked);
-    if (!unlocked) canvasText('🔒', cx + cellW / 2, cy + 33, 15, '#d4ded0', 900, 'center');
-    canvasText(unlocked ? rarity.name : 'LOCKED', cx + cellW / 2, cy + 59, 7, unlocked ? rarity.color : '#738071', 900, 'center');
-    canvasText(unlocked ? `${kills} KILLS` : '???', cx + cellW / 2, cy + 70, 6.5, '#aebba8', 700, 'center');
-    uiHit('mob-item', cx, cy, cellW, 78, { key: `mob-${index}` });
-    if (hovered) mobTooltip = { rarity, cx, cy };
+    const hovered = canvasUi.hoverKey === `bee-${tierIndex}`;
+    canvasPanel(cx, cellY, cellW, 78, hovered ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.025)', unlocked ? rarity.color : 'rgba(181,204,174,.16)', 6);
+    if (unlocked) {
+      drawBeeBody(ctx, cx + cellW / 2, cellY + 31, Math.min(24, cellW * .34), rarity.color, 1.4, false, 0, tierIndex === 7);
+      canvasText(rarity.name.toUpperCase(), cx + cellW / 2, cellY + 58, 6.7, rarity.color, 900, 'center');
+      canvasText(`${kills}`, cx + cellW / 2, cellY + 70, 7, '#c7d5c1', 700, 'center');
+      uiHit('mob-item', cx, cellY, cellW, 78, { key: `bee-${tierIndex}`, tierIndex });
+      if (hovered) mobTooltip = { rarity, cx, cy: cellY };
+    } else {
+      // Empty slots stay empty: no lock icon, placeholder creature or locked text.
+      ctx.save(); ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(187,208,179,.18)'; ctx.lineWidth = 1;
+      roundedRect(ctx, cx + 5, cellY + 5, cellW - 10, 68, 5); ctx.stroke(); ctx.restore();
+      uiHit('mob-empty', cx, cellY, cellW, 78, { key: `bee-${tierIndex}`, tierIndex });
+    }
   });
   if (mobTooltip) {
     const tipW = 142;
@@ -2132,6 +2218,8 @@ function dispatchCanvasUiAction(hit) {
     return;
   }
   if (hit.id === 'chat-send') { chatForm.requestSubmit(); return; }
+  if (hit.id === 'mobile-attack') { faceNearestVisibleMonster(); attack(); return; }
+  if (hit.id === 'mob-empty') return;
   if (hit.id === 'swords') { toggleInventory('swords'); return; }
   if (hit.id === 'mobs') { toggleInventory('mobs'); return; }
   if (hit.id === 'swords-close') { swordsPanel.hidden = true; document.querySelector('#swords-toggle').setAttribute('aria-expanded', 'false'); return; }
@@ -2154,6 +2242,16 @@ function dispatchCanvasUiAction(hit) {
   if (hit.id === 'move-down') keys.add('arrowdown');
   if (hit.id === 'move-left') keys.add('arrowleft');
   if (hit.id === 'move-right') keys.add('arrowright');
+}
+
+function faceNearestVisibleMonster() {
+  if (!game) return;
+  let nearest = null, best = Infinity;
+  for (const monster of game.monsters) {
+    const distance = Math.hypot(monster.x - game.player.x, monster.y - game.player.y);
+    if (distance < best && distance <= 620 && hasLineOfSight(game.player.x, game.player.y, monster.x, monster.y)) { best = distance; nearest = monster; }
+  }
+  if (nearest) game.player.facing = Math.atan2(nearest.y - game.player.y, nearest.x - game.player.x);
 }
 
 function handleCanvasPointerDown(x, y) {
@@ -2232,8 +2330,12 @@ window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase())
 chatInput.addEventListener('blur', () => { canvasUi.chatFocused = false; });
 window.addEventListener('blur', () => { keys.clear(); if (game) pointer.down = false; });
 
+const activeTouchControls = new Map();
+const moveKeyForHit = { 'move-up': 'arrowup', 'move-down': 'arrowdown', 'move-left': 'arrowleft', 'move-right': 'arrowright' };
+
 canvas.addEventListener('pointermove', (event) => {
   const rect = canvas.getBoundingClientRect();
+  if (activeTouchControls.has(event.pointerId)) return;
   pointer.x = event.clientX;
   pointer.y = event.clientY;
   pointer.active = true;
@@ -2242,54 +2344,75 @@ canvas.addEventListener('pointermove', (event) => {
   }
   const hovered = hitCanvasUi(event.clientX - rect.left, event.clientY - rect.top);
   canvasUi.hoverKey = hovered ? hovered.key : null;
-  canvas.style.cursor = canvasUi.drag ? 'grabbing' : (hovered ? 'pointer' : 'crosshair');
-  if (game && game.dead) draw();
+  canvas.style.cursor = canvasUi.drag ? 'grabbing' : (hovered ? 'pointer' : 'default');
+  if (game && (game.dead || canvasUi.drag)) draw();
 });
+
 canvas.addEventListener('pointerdown', (event) => {
   event.preventDefault();
-  pointer.x = event.clientX;
-  pointer.y = event.clientY;
-  pointer.active = true;
   const rect = canvas.getBoundingClientRect();
-  const handled = handleCanvasPointerDown(event.clientX - rect.left, event.clientY - rect.top);
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const hit = hitCanvasUi(x, y);
+  if (event.pointerType === 'touch' && hit && moveKeyForHit[hit.id]) {
+    const key = moveKeyForHit[hit.id];
+    activeTouchControls.set(event.pointerId, { type: 'move', key });
+    canvasUi.pressedKey = hit.key;
+    keys.add(key);
+    canvas.setPointerCapture?.(event.pointerId);
+    return;
+  }
+  if (event.pointerType === 'touch' && hit && hit.id === 'mobile-attack') {
+    activeTouchControls.set(event.pointerId, { type: 'attack' });
+    canvasUi.pressedKey = 'mobile-attack';
+    pointer.down = true;
+    faceNearestVisibleMonster();
+    pointer.active = false;
+    attack();
+    canvas.setPointerCapture?.(event.pointerId);
+    return;
+  }
+  if (event.pointerType === 'mouse' || !hit) {
+    pointer.x = event.clientX; pointer.y = event.clientY; pointer.active = true;
+  } else { pointer.active = false; }
+  const handled = handleCanvasPointerDown(x, y);
   if (handled) {
     pointer.down = false;
-    if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+    canvas.setPointerCapture?.(event.pointerId);
     if (game && game.dead) draw();
     return;
   }
   pointer.down = true;
   attack();
+  canvas.setPointerCapture?.(event.pointerId);
 });
-canvas.addEventListener('pointerup', (event) => {
+
+function releaseCanvasPointer(event) {
+  const active = activeTouchControls.get(event.pointerId);
+  if (active) {
+    if (active.type === 'move') keys.delete(active.key);
+    if (active.type === 'attack') pointer.down = false;
+    activeTouchControls.delete(event.pointerId);
+    canvasUi.pressedKey = null;
+    return;
+  }
   const rect = canvas.getBoundingClientRect();
   handleCanvasPointerUp(event.clientX - rect.left, event.clientY - rect.top);
-});
-window.addEventListener('pointerup', (event) => {
-  if (!game || !canvasUi.downHit && !canvasUi.drag) { pointer.down = false; return; }
-  const rect = canvas.getBoundingClientRect();
-  handleCanvasPointerUp(event.clientX - rect.left, event.clientY - rect.top);
-});
-canvas.addEventListener('pointercancel', () => {
+}
+canvas.addEventListener('pointerup', releaseCanvasPointer);
+canvas.addEventListener('pointercancel', (event) => {
+  const active = activeTouchControls.get(event.pointerId);
+  if (active?.type === 'move') keys.delete(active.key);
+  if (active?.type === 'attack') pointer.down = false;
+  activeTouchControls.delete(event.pointerId);
+  canvasUi.pressedKey = null;
   canvasUi.drag = null; canvasUi.downHit = null; canvasUi.pressedKey = null; pointer.down = false;
   keys.delete('arrowup'); keys.delete('arrowdown'); keys.delete('arrowleft'); keys.delete('arrowright');
 });
-canvas.addEventListener('contextmenu', (event) => event.preventDefault());
-
-// Simple touch D-pad for phones and tablets.
-document.querySelectorAll('[data-move]').forEach((button) => {
-  const keyByMove = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' };
-  const key = keyByMove[button.dataset.move];
-  button.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    keys.add(key);
-    button.setPointerCapture(event.pointerId);
-  });
-  const release = () => keys.delete(key);
-  button.addEventListener('pointerup', release);
-  button.addEventListener('pointercancel', release);
-  button.addEventListener('lostpointercapture', release);
+window.addEventListener('pointerup', (event) => {
+  if (activeTouchControls.has(event.pointerId)) releaseCanvasPointer(event);
 });
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 window.addEventListener('beforeunload', persistGame);
 window.addEventListener('pagehide', persistGame);

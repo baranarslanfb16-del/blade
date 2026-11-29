@@ -65,7 +65,7 @@ h1 span { color: var(--lime); }
 /* Game world */
 .game-screen { position: fixed; inset: 0; z-index: 10; overflow: hidden; background: #203b2a; }
 .game-screen[hidden], [hidden] { display: none !important; }
-#game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+#game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: default; touch-action: none; }
 .game-hud { position: absolute; top: 0; left: 0; right: 0; min-height: 91px; padding: 12px 18px; display: flex; align-items: center; gap: 16px; background: linear-gradient(180deg, rgba(8,17,11,.88), rgba(8,17,11,.47)); border-bottom: 1px solid rgba(189,222,185,.14); pointer-events: none; }
 .game-hud button { pointer-events: auto; }
 .hud-player { width: 214px; flex: 0 0 214px; }
@@ -229,7 +229,7 @@ h1 span { color: var(--lime); }
 
 
 /* v0.7.1 — fixed viewport menu, updates icon and Canvas-only in-game UI */
-html, body { width:100%; height:100%; min-height:100%; overflow:hidden !important; }
+html, body { width:100%; height:100%; min-height:100%; overflow:hidden !important; overscroll-behavior:none; }
 body { min-height:100dvh; height:100dvh; }
 .menu-layout { width:100%; height:100dvh; min-height:0; margin:0; display:block; }
 .menu-panel { width:100%; height:100%; min-height:0; border:0; border-radius:0; box-shadow:none; }
@@ -263,3 +263,19 @@ body { min-height:100dvh; height:100dvh; }
   .menu-content { width:calc(100% - 32px); }
   .menu-content h1 { font-size:clamp(58px,16vw,82px); }
 }
+
+
+/* v0.7.3 — mobile-first touch canvas and Bee collection UI */
+#game-screen { position:fixed; inset:0; width:100vw; height:100dvh; overflow:hidden; touch-action:none; }
+#game-canvas { cursor:default !important; touch-action:none; -webkit-user-select:none; user-select:none; }
+body, #game-screen, #game-canvas { -webkit-tap-highlight-color:transparent; }
+@media (max-width: 760px), (pointer:coarse) and (max-width:1024px) {
+  html, body { width:100%; height:100%; height:100dvh; overflow:hidden !important; }
+  #game-screen { height:100dvh; padding-bottom:env(safe-area-inset-bottom); }
+  #game-canvas { width:100%; height:100%; }
+  #updates-toggle-canvas { width:48px; height:48px; right:10px; top:10px; }
+  .major-updates-panel { top:66px; right:8px; width:calc(100vw - 16px); max-height:calc(100dvh - 76px); }
+}
+
+/* Invisible Canvas chat backing input remains keyboard-accessible on mobile. */
+.game-chat #chat-input { position:fixed !important; left:12px !important; bottom:12px !important; width:2px !important; height:2px !important; min-height:2px !important; padding:0 !important; opacity:.01 !important; font-size:16px !important; z-index:1000 !important; pointer-events:auto !important; }
