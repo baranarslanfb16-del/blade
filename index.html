@@ -79,36 +79,48 @@
         <div class="bar-label xp-label"><span>XP</span><span id="xp-label">0 / 25</span></div>
         <div class="bar xp-bar"><i id="xp-fill"></i></div>
       </section>
+      <div class="online-status" id="online-status" title="Online connection status"><i id="online-dot"></i><span id="online-label">OFFLINE</span></div>
       <button id="back-button" class="back-button" type="button" aria-label="Return to main menu" title="Return to main menu">×</button>
     </div>
 
     <div class="inventory-dock">
-      <section id="swords-panel" class="swords-panel" hidden aria-label="Sword inventory">
-        <div class="inventory-heading"><strong>SWORDS</strong><span>1 SLOT</span><button id="swords-close" type="button" aria-label="Close swords">×</button></div>
+      <section id="swords-panel" class="inventory-panel swords-panel" hidden aria-label="Sword inventory">
+        <div class="inventory-heading"><strong>🗡️ SWORDS</strong><span>INVENTORY</span><button id="swords-close" type="button" aria-label="Close swords">×</button></div>
         <div id="inventory-grid" class="inventory-grid" aria-label="Unequipped swords"></div>
-        <p id="inventory-empty" class="inventory-empty" hidden>No unequipped swords.</p>
+        <p id="inventory-empty" class="inventory-empty" hidden>No swords in your inventory.</p>
       </section>
-      <button id="swords-toggle" class="swords-toggle" type="button" aria-expanded="false" aria-controls="swords-panel">
-        <span aria-hidden="true">⚔</span> SWORDS <kbd>Z</kbd>
+      <button id="swords-toggle" class="inventory-toggle" type="button" aria-expanded="false" aria-controls="swords-panel">
+        <span aria-hidden="true">⚔️</span> SWORDS <kbd>Z</kbd>
+      </button>
+      <section id="mobs-panel" class="inventory-panel mobs-panel" hidden aria-label="Monster collection">
+        <div class="inventory-heading"><strong>👾 MOBS</strong><span>DISCOVERIES</span><button id="mobs-close" type="button" aria-label="Close mobs">×</button></div>
+        <div id="mobs-grid" class="mobs-grid" aria-label="Discovered monsters"></div>
+      </section>
+      <button id="mobs-toggle" class="inventory-toggle mobs-toggle" type="button" aria-expanded="false" aria-controls="mobs-panel">
+        <span aria-hidden="true">👾</span> MOBS <kbd>V</kbd>
       </button>
     </div>
 
-    <button id="weapon-slot" class="weapon-slot" type="button" aria-label="Empty weapon slot. Click to open swords." title="Weapon slot 1 — empty">
+    <button id="weapon-slot" class="weapon-slot" type="button" aria-label="Empty weapon slot. Open swords to equip." title="Weapon slot 1 — empty">
+      <canvas id="weapon-slot-icon" width="64" height="64" aria-hidden="true"></canvas>
       <span class="weapon-slot-key">1</span>
-      <span class="weapon-slot-empty">1</span>
     </button>
 
-    <div class="game-chat" aria-label="Game announcements">
-      <div class="chat-title">GARDEN CHAT</div>
+    <section class="game-chat" aria-label="Garden chat">
+      <div class="chat-title"><span>GARDEN CHAT</span><span id="chat-online-count">0 ONLINE</span></div>
       <div id="chat-lines" class="chat-lines" aria-live="polite"></div>
-    </div>
+      <form id="chat-form" class="chat-form" autocomplete="off">
+        <input id="chat-input" type="text" maxlength="120" placeholder="Type a message..." aria-label="Type a chat message" />
+        <button type="submit" aria-label="Send chat message">➤</button>
+      </form>
+    </section>
 
     <div class="minimap-wrap">
       <canvas id="minimap" width="160" height="160" aria-label="World minimap"></canvas>
       <span>WORLD MAP</span>
     </div>
 
-    <div class="game-tip" id="game-tip">WASD / ARROWS: MOVE &nbsp; · &nbsp; CLICK / SPACE: ATTACK &nbsp; · &nbsp; Z: SWORDS</div>
+    <div class="game-tip" id="game-tip">WASD: MOVE · CLICK / SPACE: ATTACK · Z: SWORDS · V: MOBS</div>
 
     <div class="mobile-controls" aria-label="Touch movement controls">
       <button data-move="up" aria-label="Move up">▲</button>
@@ -121,16 +133,19 @@
     </div>
 
     <div id="game-over" class="game-over" hidden>
-      <div class="game-over-card">
-        <p>GARDEN OVER</p>
-        <h2>You were defeated</h2>
+      <div class="game-over-card death-card">
+        <p>YOU WERE DEFEATED BY</p>
+        <h2 id="death-killer">A Monster</h2>
+        <canvas id="death-avatar" width="100" height="90" aria-label="Your character's fallen body"></canvas>
         <span id="final-level">Level 1 · 0 monsters defeated</span>
-        <button id="retry-button" type="button" class="play-button">PLAY AGAIN <span aria-hidden="true">➜</span></button>
-        <button id="game-menu-button" type="button" class="text-button">MAIN MENU</button>
+        <button id="retry-button" type="button" class="play-button">RESTART</button>
+        <button id="game-menu-button" type="button" class="text-button">BACK</button>
       </div>
     </div>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

@@ -139,153 +139,66 @@ h1 span { color: var(--lime); }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
-/* v0.4.0 gameplay HUD, one-slot sword inventory and return loading */
-.game-hud { min-height: 82px; padding: 12px 16px; align-items: flex-start; }
-.hud-player { width: 220px; flex: 0 0 220px; }
-.back-button {
-  display: grid; place-items: center;
-  width: 39px; height: 39px; padding: 0;
-  margin: 0 0 0 auto;
-  border: 1px solid rgba(219,239,214,.25);
-  border-radius: 9px;
-  color: #f0f6ec;
-  background: rgba(10,22,14,.78);
-  font: 500 30px/1 Inter, sans-serif;
-  cursor: pointer;
-  transition: background .16s, transform .16s, border-color .16s;
-}
-.back-button:hover { color: #fff; background: rgba(118,53,61,.86); border-color: rgba(255,160,160,.55); transform: scale(1.04); }
-.game-chat { bottom: 74px; }
-.game-tip { z-index: 2; }
-.inventory-dock { position: absolute; z-index: 8; left: 16px; bottom: 14px; pointer-events: auto; }
-.swords-toggle {
-  display: flex; align-items: center; gap: 9px;
-  min-height: 42px; padding: 0 13px;
-  border: 1px solid rgba(205,232,193,.3);
-  border-radius: 8px;
-  color: #e8f2e1;
-  background: rgba(9,20,13,.9);
-  box-shadow: 0 8px 22px rgba(0,0,0,.25);
-  font: 900 10px Inter, sans-serif;
-  letter-spacing: 1px;
-  cursor: pointer;
-}
-.swords-toggle > span { color: #e3c38c; font-size: 18px; }
-.swords-toggle kbd { margin-left: 3px; padding: 3px 6px; border: 1px solid rgba(220,238,211,.2); border-radius: 4px; color: #bfd5b6; background: rgba(255,255,255,.07); font: 800 9px Inter, sans-serif; }
-.swords-toggle:hover { border-color: rgba(173,226,143,.65); background: rgba(25,49,30,.96); }
-.swords-panel {
-  position: absolute; left: 0; bottom: 51px;
-  width: 222px; padding: 10px;
-  border: 1px solid rgba(205,232,193,.28);
-  border-radius: 9px;
-  background: rgba(9,19,12,.96);
-  box-shadow: 0 14px 36px rgba(0,0,0,.42);
-  backdrop-filter: blur(8px);
-}
-.inventory-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; color: #e8f2e1; }
-.inventory-heading strong { font: 900 11px Inter, sans-serif; letter-spacing: 1.2px; }
-.inventory-heading > span { margin-left: auto; color: #91a88a; font-size: 8px; font-weight: 800; letter-spacing: .8px; }
-.inventory-heading button { width: 23px; height: 23px; border: 0; border-radius: 5px; color: #dce9d7; background: rgba(255,255,255,.08); font: 20px/1 Inter, sans-serif; cursor: pointer; }
-.inventory-slot {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
-  width: 86px; height: 96px; padding: 7px;
-  border: 1px solid rgba(202,220,194,.28);
-  border-radius: 7px;
-  color: #f0f4ec;
-  background: linear-gradient(145deg, rgba(78,91,65,.52), rgba(21,35,23,.95));
-  box-shadow: inset 0 0 0 2px rgba(255,255,255,.025);
-  cursor: pointer;
-}
-.inventory-slot.selected { border-color: #cfb37d; box-shadow: inset 0 0 0 1px rgba(207,179,125,.28), 0 0 13px rgba(207,179,125,.12); }
-.inventory-sword-icon { color: #e5d1a9; font-size: 29px; line-height: 1; }
-.inventory-item-name { font-size: 8px; font-weight: 800; white-space: nowrap; }
-.inventory-item-rarity { color: #b8c4ad; font-size: 7px; font-weight: 800; white-space: nowrap; }
-.return-loading {
-  position: absolute; z-index: 40; inset: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 15px;
-  color: #f0f7eb;
-  background: rgba(7,15,9,.94);
-}
-.return-loading[hidden] { display: none !important; }
-.return-loading strong { font: 900 15px Inter, sans-serif; letter-spacing: 3px; }
-.loading-spinner { width: 42px; height: 42px; border: 3px solid rgba(220,238,211,.16); border-top-color: #b8e995; border-radius: 50%; animation: blade-spin .72s linear infinite; }
-@keyframes blade-spin { to { transform: rotate(360deg); } }
+/* v0.6.0 interface, collection and online status */
+.online-status { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid rgba(189,222,185,.17); border-radius: 99px; color: #a5b7a0; background: rgba(16,31,20,.72); font-size: 8px; font-weight: 900; letter-spacing: 1px; pointer-events: auto; }
+.online-status i { width: 7px; height: 7px; border-radius: 50%; background: #d1a35e; box-shadow: 0 0 8px rgba(209,163,94,.4); }
+.online-status i.connected { background: #82df9a; box-shadow: 0 0 9px rgba(130,223,154,.65); }
+.back-button { margin-left: 0; width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 22px; line-height: 1; }
+.inventory-dock { position: absolute; left: 16px; bottom: 16px; z-index: 15; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.inventory-toggle { min-width: 142px; height: 39px; display: flex; align-items: center; gap: 9px; padding: 0 11px; border: 1px solid rgba(189,222,185,.22); border-radius: 7px; color: #e8f2e3; background: rgba(8,17,11,.88); box-shadow: 0 7px 24px rgba(0,0,0,.2); cursor: pointer; font-size: 9px; font-weight: 900; letter-spacing: 1px; }
+.inventory-toggle:hover { border-color: rgba(169,223,133,.6); background: rgba(19,39,25,.95); }
+.inventory-toggle > span { font-size: 16px; }
+.inventory-toggle kbd { margin-left: auto; min-width: 19px; padding: 3px 5px; border: 1px solid rgba(189,222,185,.17); border-radius: 4px; color: #b8e995; background: rgba(255,255,255,.06); font: 800 9px Inter, sans-serif; }
+.inventory-panel { width: min(265px, calc(100vw - 32px)); padding: 11px; border: 1px solid rgba(189,222,185,.22); border-radius: 9px; background: rgba(8,17,11,.95); box-shadow: 0 14px 42px rgba(0,0,0,.38); backdrop-filter: blur(8px); }
+.inventory-panel[hidden] { display: none !important; }
+.inventory-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: #f0f6eb; }
+.inventory-heading strong { font-size: 10px; font-weight: 900; letter-spacing: 1px; }
+.inventory-heading > span { margin-left: auto; color: #8fa38b; font-size: 7px; font-weight: 800; letter-spacing: .8px; }
+.inventory-heading button { width: 23px; height: 23px; border: 0; border-radius: 5px; color: #cbd8c6; background: rgba(255,255,255,.08); cursor: pointer; }
+.inventory-grid, .mobs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; max-height: 230px; overflow-y: auto; }
+.inventory-item, .mob-collection-item { min-width: 0; min-height: 90px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 7px 4px; border: 1px solid var(--rarity-color); border-radius: 7px; background: rgba(255,255,255,.045); color: #edf5e9; text-align: center; }
+.inventory-item { cursor: pointer; }
+.inventory-item:hover { background: rgba(255,255,255,.12); transform: translateY(-1px); }
+.inventory-item canvas, .mob-collection-item canvas { width: 48px; height: 48px; display: block; }
+.inventory-item span, .mob-collection-item strong { max-width: 100%; overflow: hidden; color: #edf5e9; font-size: 8px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-item small, .mob-collection-item small { color: var(--rarity-color); font-size: 7px; font-weight: 800; }
+.mob-collection-item.locked { border-color: rgba(160,174,157,.16); background: rgba(120,135,119,.07); }
+.mob-collection-item.locked strong, .mob-collection-item.locked small { color: #849184; }
+.inventory-empty { margin: 8px 3px 2px; color: #9bac96; font-size: 9px; }
+.game-tip { bottom: 98px; }
+.weapon-slot { position: absolute; z-index: 14; left: 50%; bottom: 14px; width: 74px; height: 74px; transform: translateX(-50%); display: grid; place-items: center; padding: 5px; border: 2px solid rgba(190,207,185,.5); border-radius: 10px; color: #e5eee0; background: rgba(9,18,12,.88); box-shadow: 0 8px 26px rgba(0,0,0,.34); cursor: pointer; }
+.weapon-slot:hover { border-color: #b8e995; }
+.weapon-slot.has-weapon { border-color: #a7aaa3; box-shadow: 0 0 17px rgba(167,170,163,.22), 0 8px 26px rgba(0,0,0,.34); }
+.weapon-slot canvas { width: 58px; height: 58px; display: block; }
+.weapon-slot-key { position: absolute; top: 3px; left: 5px; color: #8da18a; font-size: 8px; font-weight: 900; }
+.game-chat { z-index: 12; bottom: 116px; pointer-events: auto; }
+.chat-title { display: flex; align-items: center; justify-content: space-between; }
+.chat-title > span:last-child { color: #88a286; font-size: 7px; letter-spacing: .7px; }
+.chat-lines { min-height: 20px; max-height: 92px; overflow-y: auto; }
+.chat-line.user { color: #e4eddf; }
+.chat-form { display: flex; gap: 5px; margin-top: 8px; }
+.chat-form input { min-width: 0; width: 100%; height: 29px; padding: 0 8px; border: 1px solid rgba(189,222,185,.18); border-radius: 5px; outline: 0; color: #edf5e9; background: rgba(255,255,255,.06); font-size: 9px; }
+.chat-form input:focus { border-color: rgba(169,223,133,.6); }
+.chat-form button { width: 32px; flex: 0 0 32px; border: 0; border-radius: 5px; color: #162719; background: #a9df85; cursor: pointer; }
+.death-card { display: flex; flex-direction: column; align-items: center; }
+.death-card p { color: #f0a0a5; }
+.death-card h2 { margin: 5px 0 0; font-size: 24px; }
+#death-avatar { width: 100px; height: 90px; margin: 0 auto 5px; }
+.death-card .play-button { justify-content: center; max-width: 210px; margin-top: 6px; }
+.death-card .text-button { margin-top: 12px; }
 @media (max-width: 600px) {
-  .game-hud { min-height: 0; padding: 9px; align-items: flex-start; }
-  .hud-player { width: min(210px, calc(100vw - 75px)); flex-basis: min(210px, calc(100vw - 75px)); }
-  .back-button { width: 34px; height: 34px; font-size: 26px; }
-  .game-chat { left: 8px; bottom: 67px; width: min(250px, calc(100vw - 145px)); padding: 7px; }
-  .inventory-dock { left: 8px; bottom: 8px; }
-  .swords-toggle { min-height: 37px; padding: 0 10px; font-size: 9px; }
-  .swords-panel { bottom: 45px; width: 206px; }
-  .game-tip { bottom: 9px; left: auto; right: 8px; transform: none; max-width: calc(100% - 120px); font-size: 6px; }
-  .minimap-wrap { right: 8px; bottom: 67px; }
-  .mobile-controls { left: auto; right: 12px; bottom: 195px; }
-}
-
-/* v0.5.0: visual sword inventory and centered one-slot hotbar */
-.inventory-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 64px);
-  gap: 8px;
-  min-height: 68px;
-}
-.inventory-item {
-  width: 64px;
-  height: 64px;
-  display: grid;
-  place-items: center;
-  padding: 7px;
-  border: 2px solid var(--rarity-color, #b9a078);
-  border-radius: 8px;
-  background: linear-gradient(145deg, rgba(75,84,62,.9), rgba(8,16,12,.96));
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.06), 0 0 13px rgba(185,160,120,.16);
-  cursor: pointer;
-  transition: transform .14s, filter .14s, box-shadow .14s;
-}
-.inventory-item:hover { transform: translateY(-2px); filter: brightness(1.16); box-shadow: 0 0 18px rgba(185,160,120,.35); }
-.inventory-item-art, .weapon-slot-art { display: grid; place-items: center; width: 100%; height: 100%; }
-.sword-art { display: block; width: 43px; height: 43px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.55)); }
-.inventory-empty { margin: 4px 0 0; color: #99a994; font-size: 9px; line-height: 1.5; }
-.weapon-slot {
-  position: absolute;
-  z-index: 9;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  width: 66px;
-  height: 66px;
-  padding: 5px;
-  display: grid;
-  place-items: center;
-  border: 2px solid rgba(223,238,218,.35);
-  border-radius: 9px;
-  color: #f2f6ed;
-  background: linear-gradient(145deg, rgba(37,54,42,.97), rgba(8,17,11,.97));
-  box-shadow: 0 8px 24px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.035);
-  cursor: pointer;
-  transition: border-color .14s, box-shadow .14s, transform .14s;
-}
-.weapon-slot:hover { transform: translateX(-50%) translateY(-2px); border-color: #d8e6cc; }
-.weapon-slot.equipped {
-  border-color: var(--rarity-color, #b9a078);
-  background: linear-gradient(145deg, rgba(75,84,62,.96), rgba(8,17,11,.98));
-  box-shadow: 0 0 18px rgba(185,160,120,.3), inset 0 0 0 1px rgba(255,255,255,.08);
-}
-.weapon-slot-key {
-  position: absolute;
-  top: 3px;
-  left: 5px;
-  color: rgba(235,244,229,.7);
-  font: 800 8px Inter, sans-serif;
-}
-.weapon-slot-empty { color: rgba(223,238,218,.45); font: 500 24px Inter, sans-serif; }
-.weapon-slot .sword-art { width: 47px; height: 47px; }
-.game-tip { bottom: 91px; }
-@media (max-width: 600px) {
-  .weapon-slot { bottom: 7px; width: 56px; height: 56px; }
-  .weapon-slot .sword-art { width: 40px; height: 40px; }
-  .game-tip { bottom: 60px; }
-  .inventory-grid { grid-template-columns: repeat(3, 58px); }
-  .inventory-item { width: 58px; height: 58px; }
+  .game-chat { left: 8px; bottom: 155px; width: min(220px, calc(100vw - 145px)); padding: 7px; }
+  .chat-lines { max-height: 64px; }
+  .chat-form input { height: 26px; }
+  .inventory-dock { left: 8px; bottom: 8px; gap: 5px; }
+  .inventory-toggle { min-width: 114px; height: 33px; padding: 0 8px; font-size: 8px; }
+  .inventory-toggle > span { font-size: 14px; }
+  .inventory-panel { width: min(236px, calc(100vw - 16px)); }
+  .weapon-slot { width: 61px; height: 61px; bottom: 9px; }
+  .weapon-slot canvas { width: 48px; height: 48px; }
+  .online-status { padding: 6px 7px; font-size: 7px; }
+  .back-button { width: 30px; height: 30px; font-size: 20px; }
+  .minimap-wrap { bottom: 155px; }
+  .game-tip { bottom: 94px; }
+  .mobile-controls { bottom: 220px; }
 }
