@@ -16,7 +16,7 @@ const updatesClose = document.querySelector('#updates-close');
 let updatesHover = false;
 let updatesPressed = false;
 const canvas = document.querySelector('#game-canvas');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
 const minimap = document.querySelector('#minimap');
 const miniCtx = minimap.getContext('2d');
 const swordsPanel = document.querySelector('#swords-panel');
@@ -152,6 +152,35 @@ for (let column = 1; column < 5; column++) {
 makeHorizontalDivider(300, WORLD.left, WORLD.right, 3600, 980);
 const MAZE_WALLS = [...INTERNAL_MAZE_WALLS, ...BIOME_DIVIDER_WALLS];
 
+// Spatial hash for static maze walls. Collision and line-of-sight checks inspect only nearby cells.
+const WALL_GRID_SIZE = 640;
+const WALL_SPATIAL_GRID = new Map();
+function wallCellKey(x, y) { return `${x},${y}`; }
+for (let wallIndex = 0; wallIndex < MAZE_WALLS.length; wallIndex++) {
+  const wall = MAZE_WALLS[wallIndex];
+  const minX = Math.floor(wall.x / WALL_GRID_SIZE);
+  const maxX = Math.floor((wall.x + wall.width) / WALL_GRID_SIZE);
+  const minY = Math.floor(wall.y / WALL_GRID_SIZE);
+  const maxY = Math.floor((wall.y + wall.height) / WALL_GRID_SIZE);
+  for (let gx = minX; gx <= maxX; gx++) for (let gy = minY; gy <= maxY; gy++) {
+    const key = wallCellKey(gx, gy);
+    if (!WALL_SPATIAL_GRID.has(key)) WALL_SPATIAL_GRID.set(key, []);
+    WALL_SPATIAL_GRID.get(key).push(wallIndex);
+  }
+}
+function getNearbyWalls(left, top, right, bottom) {
+  const result = [];
+  const seen = new Set();
+  const minX = Math.floor(left / WALL_GRID_SIZE), maxX = Math.floor(right / WALL_GRID_SIZE);
+  const minY = Math.floor(top / WALL_GRID_SIZE), maxY = Math.floor(bottom / WALL_GRID_SIZE);
+  for (let gx = minX; gx <= maxX; gx++) for (let gy = minY; gy <= maxY; gy++) {
+    const list = WALL_SPATIAL_GRID.get(wallCellKey(gx, gy));
+    if (!list) continue;
+    for (const index of list) if (!seen.has(index)) { seen.add(index); result.push(MAZE_WALLS[index]); }
+  }
+  return result;
+}
+
 const COMMON_SPAWN = { x: ZONES[0].left + 250, y: ZONES[0].top + 270 };
 const ZONE_SPAWN_INTERVALS = [2.0, 2.3, 2.6, 2.9, 4.0, 3.4, 4.2, 999, 999, 999];
 const ZONE_INITIAL_COUNTS = [9, 9, 9, 8, 7, 9, 8, 0, 0, 0];
@@ -170,6 +199,80 @@ const RARITIES = [
   { name: 'Unique', color: '#54e0d0', hp: 30000000, damage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Bee', interval: 300, firstSpawn: 150 },
   { name: 'Eternal', color: '#d7d0ff', hp: 30000000, damage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Bee', interval: 660, firstSpawn: 210 }
 ];
+
+const BEE_SWORD_DAMAGE = [13, 20.2, 26, 70, 550, 3900, 7100, 15000, 20000, 40000];
+const BEE_SWORDS = RARITIES.map((rarity, tierIndex) => ({
+  id: `bee-stinger-${tierIndex}`,
+  name: `${rarity.name} Bee Stinger`,
+  rarity: rarity.name,
+  color: rarity.color,
+  damage: BEE_SWORD_DAMAGE[tierIndex],
+  type: 'bee-stinger',
+  tierIndex
+}));
+function getSwordDefinition(id) {
+  return SWORDS.find(item => item.id === id) || BEE_SWORDS.find(item => item.id === id) || null;
+}
+function addSwordStack(swordId, amount = 1) {
+  if (!game || amount <= 0) return;
+  const definition = getSwordDefinition(swordId);
+  if (!definition) return;
+  const stack = game.inventory.find(item => item.id === swordId);
+  if (stack) stack.count = Math.max(0, (Number(stack.count) || 0) + amount);
+  else game.inventory.push({ ...definition, count: amount });
+}
+function normalizeInventory(rawInventory, oldEquippedSwordId = null, oldSaveVersion = 0) {
+  const merged = new Map();
+  for (const raw of Array.isArray(rawInventory) ? rawInventory : []) {
+    if (!raw || typeof raw.id !== 'string') continue;
+    const definition = getSwordDefinition(raw.id) || raw;
+    const count = Math.max(0, Math.floor(Number(raw.count) || 1));
+    if (!count) continue;
+    merged.set(raw.id, { ...definition, count: (merged.get(raw.id)?.count || 0) + count });
+  }
+  // Prior versions kept the equipped weapon inside the inventory array. Move that one unit out.
+  if (oldSaveVersion < 5 && oldEquippedSwordId && merged.has(oldEquippedSwordId)) {
+    const stack = merged.get(oldEquippedSwordId);
+    stack.count -= 1;
+    if (stack.count <= 0) merged.delete(oldEquippedSwordId);
+  }
+  return [...merged.values()];
+}
+
+// Entries are [sword rarity tier, relative drop weight]. Weights are normalized at roll time,
+// preserving the user's intended proportions when a supplied total is slightly below/above 100.
+const BEE_SWORD_DROP_TABLES = {
+  0: [[0, 100]],
+  1: [[0, 70], [1, 30]],
+  2: [[2, 25], [1, 70], [0, 5]],
+  3: [[3, 25], [2, 75]],
+  4: [[4, 17], [3, 87]],
+  5: [[5, 6], [4, 89], [3, 4]],
+  6: [[6, 2], [5, 90], [4, 8]],
+  7: [[7, .001], [6, 87], [5, 12.009]],
+  8: [[8, .00000000001], [7, 1], [6, 99]],
+  9: [[8, .00000000001], [7, 1], [6, 99]] // Eternal uses Unique's table until its own rates are defined.
+};
+function rollBeeSwordDrop(monster) {
+  if (!game || !monster) return null;
+  const entries = BEE_SWORD_DROP_TABLES[monster.tierIndex];
+  if (!entries) return null;
+  // Once the player is above level 40, only Common Bees stop dropping swords.
+  if (monster.tierIndex === 0 && game.player.level > 40) return null;
+  const eligible = entries;
+  const totalWeight = eligible.reduce((sum, entry) => sum + entry[1], 0);
+  let roll = Math.random() * totalWeight;
+  let dropTier = eligible[eligible.length - 1][0];
+  for (const [tier, weight] of eligible) {
+    roll -= weight;
+    if (roll <= 0) { dropTier = tier; break; }
+  }
+  let count = 1;
+  // A Unique Bee's Ultra result drops a bundle of 3 or 4 Ultra Bee Stingers.
+  if (monster.tierIndex === 8 && dropTier === 6) count = 3 + Math.floor(Math.random() * 2);
+  return { swordId: BEE_SWORDS[dropTier].id, count, tierIndex: dropTier };
+}
+
 
 function drawUpdatesToggle() {
   const c = updatesToggleCtx;
@@ -233,7 +336,8 @@ let currentFrameMs = 0;
 let smoothedFps = 0;
 
 function resizeCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1 : 1.35);
   canvas.width = Math.floor(window.innerWidth * dpr);
   canvas.height = Math.floor(window.innerHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -242,7 +346,8 @@ function resizeCanvas() {
 
 function resizeMenuCanvas() {
   const rect = menuCanvas.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1 : 1.35);
   menuCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
   menuCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
   menuCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -327,7 +432,7 @@ function persistGame() {
   if (!game) return;
   try {
     const save = {
-      version: 4,
+      version: 5,
       mapVersion: MAP_VERSION,
       name: game.name,
       player: { ...game.player, hitFlash: 0, swing: 0 },
@@ -336,6 +441,7 @@ function persistGame() {
       killCounts: game.killCounts,
       inventory: game.inventory,
       equippedSwordId: game.equippedSwordId,
+      droppedSwords: game.droppedSwords || [],
       elapsed: game.elapsed,
       spawnTimers: game.spawnTimers,
       specialTimers: game.specialTimers,
@@ -429,7 +535,8 @@ function makeGame(playerName) {
     const gameState = {
       player: {
         ...savedPlayer,
-        hp: savedPlayer.hp > 0 ? Math.min(savedPlayer.hp, savedPlayer.maxHp || 200) : (savedPlayer.maxHp || 200),
+        maxHp: 100,
+        hp: savedPlayer.hp > 0 ? Math.min(savedPlayer.hp, 100) : 100,
         ...(savedPlayer.hp > 0 ? {} : { x: COMMON_SPAWN.x, y: COMMON_SPAWN.y }),
         hitFlash: 0, swing: 0,
         lastDamager: savedPlayer.lastDamager || 'Unknown',
@@ -441,8 +548,9 @@ function makeGame(playerName) {
       elapsed: saved.elapsed || 0,
       kills: saved.kills || 0,
       killCounts: saved.killCounts || {},
-      inventory: Array.isArray(saved.inventory) ? saved.inventory : [SWORDS[0]],
+      inventory: normalizeInventory(saved.inventory, saved.equippedSwordId || null, saved.version || 0),
       equippedSwordId: saved.equippedSwordId || null,
+      droppedSwords: Array.isArray(saved.droppedSwords) ? saved.droppedSwords.filter(drop => Number.isFinite(drop.x) && Number.isFinite(drop.y) && getSwordDefinition(drop.swordId)).slice(0, 120) : [],
       dead: false,
       corpses: [],
       zoneIndex: 0,
@@ -460,13 +568,13 @@ function makeGame(playerName) {
 
   const fresh = {
     player: {
-      x: COMMON_SPAWN.x, y: COMMON_SPAWN.y, radius: 19, hp: 200, maxHp: 200,
+      x: COMMON_SPAWN.x, y: COMMON_SPAWN.y, radius: 19, hp: 100, maxHp: 100,
       level: 1, xp: 0, nextXp: 25, speed: 220, damage: 0,
       facing: 0, attackCooldown: 0, swing: 0, swingDuration: .23, hitFlash: 0, invulnerable: 1.5,
       lastDamager: 'Unknown'
     },
     monsters: [], particles: [], damageNumbers: [], name: playerName,
-    elapsed: 0, kills: 0, killCounts: {}, inventory: [SWORDS[0]], equippedSwordId: null,
+    elapsed: 0, kills: 0, killCounts: {}, inventory: [{ ...SWORDS[0], count: 1 }], equippedSwordId: null, droppedSwords: [],
     dead: false, corpses: [], zoneIndex: 0,
     spawnTimers: ZONE_SPAWN_INTERVALS.slice(),
     superMythicRespawnTimer: 90,
@@ -588,6 +696,28 @@ function addChat(text, type = 'normal', fromNetwork = false) {
   if (type === 'boss' && !fromNetwork) sendNetworkEvent('announcement', { text });
 }
 
+function drawBeeStingerSwordIconOn(context, size, color) {
+  const center = size / 2;
+  context.save(); context.translate(center, center); context.rotate(-Math.PI / 4);
+  context.shadowColor = color; context.shadowBlur = Math.max(2, size * .12);
+  const blade = context.createLinearGradient(0, -size * .43, 0, size * .22);
+  blade.addColorStop(0, '#fff9df'); blade.addColorStop(.35, color); blade.addColorStop(1, '#6c5638');
+  context.fillStyle = blade; context.strokeStyle = '#fff4d1'; context.lineWidth = Math.max(1.2, size * .035);
+  context.beginPath();
+  context.moveTo(0, -size * .48);
+  context.quadraticCurveTo(size * .13, -size * .24, size * .055, size * .12);
+  context.lineTo(0, size * .23);
+  context.lineTo(-size * .055, size * .12);
+  context.quadraticCurveTo(-size * .13, -size * .24, 0, -size * .48);
+  context.closePath(); context.fill(); context.stroke();
+  context.shadowBlur = 0;
+  context.strokeStyle = '#76502d'; context.lineWidth = Math.max(2, size * .09); context.lineCap = 'round';
+  context.beginPath(); context.moveTo(-size * .18, size * .17); context.lineTo(size * .18, size * .17); context.stroke();
+  context.strokeStyle = '#8b5c32'; context.lineWidth = Math.max(2, size * .1);
+  context.beginPath(); context.moveTo(0, size * .18); context.lineTo(0, size * .39); context.stroke();
+  context.fillStyle = '#f5d69a'; context.beginPath(); context.arc(0, size * .42, Math.max(1.5, size * .045), 0, Math.PI * 2); context.fill();
+  context.restore();
+}
 function drawSwordIconOn(context, size, color = '#c99b60') {
   const center = size / 2;
   context.save();
@@ -659,9 +789,7 @@ function drawMonsterIconOn(context, size, color, locked = false) {
 
 
 function drawWeaponSlot() {
-  const equipped = game && game.equippedSwordId
-    ? game.inventory.find(item => item.id === game.equippedSwordId) || SWORDS.find(item => item.id === game.equippedSwordId)
-    : null;
+  const equipped = game && game.equippedSwordId ? getSwordDefinition(game.equippedSwordId) : null;
   weaponSlot.classList.toggle('has-weapon', !!equipped);
   weaponSlot.style.borderColor = equipped ? (equipped.color || '#a7aaa3') : '';
   weaponSlot.style.setProperty('--rarity-color', equipped ? (equipped.color || '#a7aaa3') : 'transparent');
@@ -669,32 +797,34 @@ function drawWeaponSlot() {
   weaponSlot.title = equipped ? `${equipped.name} — ${equipped.damage} damage. Click to unequip.` : 'Weapon slot 1 — empty';
   const c = weaponSlotIcon.getContext('2d');
   c.clearRect(0, 0, weaponSlotIcon.width, weaponSlotIcon.height);
-  if (equipped) drawSwordIconOn(c, 56, equipped.color || '#c99b60');
+  if (equipped) drawSwordIconAt(c, 32, 32, 56, equipped);
 }
 
 function renderInventory() {
   if (!game) return;
   inventoryGrid.replaceChildren();
-  const unequipped = game.inventory.filter(item => item.id !== game.equippedSwordId);
+  const unequipped = game.inventory.filter(item => item.count > 0);
   inventoryEmpty.hidden = unequipped.length > 0;
-  inventoryEmpty.textContent = game.equippedSwordId ? 'Your sword is equipped in the slot.' : 'No swords in your inventory.';
+  inventoryEmpty.textContent = game.equippedSwordId ? 'Your sword is equipped in the slot.' : 'No weapons in your inventory.';
   for (const item of unequipped) {
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'inventory-item';
     tile.style.setProperty('--rarity-color', item.color || '#a7aaa3');
-    tile.title = `${item.name} · ${item.damage} damage · Click to equip`;
+    tile.title = `${item.name} · ${item.damage} damage · ${item.count} owned · Drag to equip`;
     const icon = document.createElement('canvas');
     icon.width = 64; icon.height = 64;
-    drawSwordIconOn(icon.getContext('2d'), 56, item.color || '#c99b60');
+    drawSwordIconAt(icon.getContext('2d'), 32, 32, 56, item);
     const label = document.createElement('span');
     label.textContent = item.name;
     const rarity = document.createElement('small');
     rarity.textContent = `${item.rarity} · ${item.damage} DMG`;
-    tile.append(icon, label, rarity);
+    const stackCount = document.createElement('b');
+    stackCount.className = 'inventory-stack-count';
+    stackCount.textContent = `${item.count}x`;
+    tile.append(icon, label, rarity, stackCount);
     tile.addEventListener('click', () => {
-      game.equippedSwordId = item.id;
-      renderInventory(); drawWeaponSlot(); persistGame();
+      equipSwordById(item.id);
     });
     inventoryGrid.append(tile);
   }
@@ -740,8 +870,7 @@ document.querySelector('#swords-close').addEventListener('click', () => { swords
 document.querySelector('#mobs-close').addEventListener('click', () => { mobsPanel.hidden = true; document.querySelector('#mobs-toggle').setAttribute('aria-expanded', 'false'); });
 weaponSlot.addEventListener('click', () => {
   if (game && game.equippedSwordId) {
-    game.equippedSwordId = null;
-    drawWeaponSlot(); renderInventory(); persistGame();
+    unequipSword();
   } else {
     swordsPanel.hidden = false;
     document.querySelector('#swords-toggle').setAttribute('aria-expanded', 'true');
@@ -995,13 +1124,14 @@ function screenToWorld(x, y) {
 }
 
 function addDamageNumber(x, y, amount, color = '#ffe79a', critical = false) {
-  game.damageNumbers.push({ x, y, text: `-${numberFormat.format(Math.round(amount))}`, color, life: .85, maxLife: .85, rise: critical ? 54 : 42, critical });
+  const shown = Number.isInteger(amount) ? amount : Number(amount.toFixed(1));
+  game.damageNumbers.push({ x, y, text: `-${numberFormat.format(shown)}`, color, life: .85, maxLife: .85, rise: critical ? 54 : 42, critical });
 }
 
 function attack() {
   if (!game || game.dead || game.player.attackCooldown > 0) return;
   const player = game.player;
-  const equippedSword = game.inventory.find(item => item.id === game.equippedSwordId);
+  const equippedSword = getSwordDefinition(game.equippedSwordId);
   if (!equippedSword) return;
   player.attackCooldown = .34;
   player.swing = player.swingDuration || .23;
@@ -1012,7 +1142,7 @@ function attack() {
 
   // A sword swing is an arc, not a single-target lock: every monster in the arc is hit.
   const attackArc = 1.42;
-  const damage = equippedSword.damage + Math.max(0, player.level - 1) * 2;
+  const damage = equippedSword.damage;
   let hitCount = 0;
   for (const monster of game.monsters) {
     const dx = monster.x - player.x;
@@ -1038,7 +1168,9 @@ function attack() {
 }
 
 function burst(x, y, color, amount) {
-  for (let i = 0; i < amount; i++) {
+  const particleCap = 180;
+  const allowed = Math.max(0, Math.min(amount, particleCap - (game?.particles?.length || 0)));
+  for (let i = 0; i < allowed; i++) {
     const angle = Math.random() * Math.PI * 2;
     const speed = 35 + Math.random() * 135;
     game.particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .25 + Math.random() * .27, maxLife: .52, color, size: 2 + Math.random() * 3 });
@@ -1052,10 +1184,10 @@ function gainXp(amount) {
     player.xp -= player.nextXp;
     player.level += 1;
     player.nextXp = Math.round(player.nextXp * 1.42);
-    player.maxHp += 6;
-    player.hp = Math.min(player.maxHp, player.hp + 20);
-    player.damage += 2;
-    burst(player.x, player.y, '#b9ec97', 18);
+    // Levels now grant progression only; max HP stays 100 and weapon damage comes only from the sword.
+    player.maxHp = 100;
+    player.hp = Math.min(100, player.hp);
+    burst(player.x, player.y, '#b9ec97', 8);
   }
 }
 
@@ -1085,7 +1217,7 @@ function circleOverlapsRect(x, y, radius, wall) {
 function isWalkable(x, y, radius = 0) {
   if (x < WORLD.left + radius || x > WORLD.right - radius || y < WORLD.top + radius || y > WORLD.bottom - radius) return false;
   // The 10 rectangular biomes touch edge-to-edge; the only solid obstacles are the drawn maze walls.
-  for (const wall of MAZE_WALLS) {
+  for (const wall of getNearbyWalls(x - radius - 2, y - radius - 2, x + radius + 2, y + radius + 2)) {
     if (circleOverlapsRect(x, y, radius, wall)) return false;
   }
   return true;
@@ -1115,7 +1247,7 @@ function segmentIntersectsRect(x1, y1, x2, y2, rect) {
 function hasLineOfSight(x1, y1, x2, y2) {
   const left = Math.min(x1, x2), right = Math.max(x1, x2);
   const top = Math.min(y1, y2), bottom = Math.max(y1, y2);
-  for (const wall of MAZE_WALLS) {
+  for (const wall of getNearbyWalls(left, top, right, bottom)) {
     if (wall.x > right || wall.x + wall.width < left || wall.y > bottom || wall.y + wall.height < top) continue;
     if (segmentIntersectsRect(x1, y1, x2, y2, wall)) return false;
   }
@@ -1144,31 +1276,42 @@ function movePlayerWithWallSlide(dx, dy) {
 
 function separateMonsterBodies() {
   const monsters = game.monsters;
-  for (let pass = 0; pass < 4; pass++) {
+  const cellSize = 640; // Larger than the largest possible two-body overlap distance.
+  for (let pass = 0; pass < 2; pass++) {
+    const buckets = new Map();
+    for (let i = 0; i < monsters.length; i++) {
+      const m = monsters[i];
+      const gx = Math.floor(m.x / cellSize), gy = Math.floor(m.y / cellSize);
+      const key = `${gx},${gy}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(i);
+    }
     for (let i = 0; i < monsters.length; i++) {
       const a = monsters[i];
-      for (let j = i + 1; j < monsters.length; j++) {
-        const b = monsters[j];
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
-        let distance = Math.hypot(dx, dy);
-        const minDistance = a.radius + b.radius + 10;
-        if (distance >= minDistance) continue;
-        if (distance < .001) {
-          const angle = ((i + 1) * 2.399 + (j + 1) * .73) % (Math.PI * 2);
-          dx = Math.cos(angle); dy = Math.sin(angle); distance = 1;
+      const gx = Math.floor(a.x / cellSize), gy = Math.floor(a.y / cellSize);
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+        const candidates = buckets.get(`${gx + ox},${gy + oy}`);
+        if (!candidates) continue;
+        for (const j of candidates) {
+          if (j <= i) continue;
+          const b = monsters[j];
+          let dx = b.x - a.x, dy = b.y - a.y;
+          let distance = Math.hypot(dx, dy);
+          const minDistance = a.radius + b.radius + 10;
+          if (distance >= minDistance) continue;
+          if (distance < .001) {
+            const angle = ((i + 1) * 2.399 + (j + 1) * .73) % (Math.PI * 2);
+            dx = Math.cos(angle); dy = Math.sin(angle); distance = 1;
+          }
+          const overlap = minDistance - distance;
+          const nx = dx / distance, ny = dy / distance;
+          const aWeight = b.isBoss ? .72 : .5;
+          const bWeight = a.isBoss ? .72 : .5;
+          const nextAX = a.x - nx * overlap * aWeight, nextAY = a.y - ny * overlap * aWeight;
+          const nextBX = b.x + nx * overlap * bWeight, nextBY = b.y + ny * overlap * bWeight;
+          if (isWalkable(nextAX, nextAY, a.radius)) { a.x = nextAX; a.y = nextAY; }
+          if (isWalkable(nextBX, nextBY, b.radius)) { b.x = nextBX; b.y = nextBY; }
         }
-        const overlap = minDistance - distance;
-        const nx = dx / distance;
-        const ny = dy / distance;
-        const aWeight = b.isBoss ? .72 : .5;
-        const bWeight = a.isBoss ? .72 : .5;
-        const nextAX = a.x - nx * overlap * aWeight;
-        const nextAY = a.y - ny * overlap * aWeight;
-        const nextBX = b.x + nx * overlap * bWeight;
-        const nextBY = b.y + ny * overlap * bWeight;
-        if (isWalkable(nextAX, nextAY, a.radius)) { a.x = nextAX; a.y = nextAY; }
-        if (isWalkable(nextBX, nextBY, b.radius)) { b.x = nextBX; b.y = nextBY; }
       }
     }
   }
@@ -1250,7 +1393,8 @@ function update(dt) {
 
     let moveX = 0;
     let moveY = 0;
-    const visibleToBee = hasLineOfSight(monster.x, monster.y, player.x, player.y);
+    const needsSightCheck = monster.isAggro || distance <= monster.aggroRange;
+    const visibleToBee = needsSightCheck && hasLineOfSight(monster.x, monster.y, player.x, player.y);
     const canSeePlayer = distance <= monster.aggroRange && visibleToBee;
     if (canSeePlayer) monster.isAggro = true;
     // Bees instantly lose the target behind solid earth walls, but chase for a longer distance.
@@ -1322,14 +1466,33 @@ function update(dt) {
       game.kills += 1;
       game.killCounts[monster.tierIndex] = (game.killCounts[monster.tierIndex] || 0) + 1;
       gainXp(monster.xp);
-      burst(monster.x, monster.y, monster.color, 15);
-      renderMobCollection();
+      const loot = rollBeeSwordDrop(monster);
+      if (loot) {
+        game.droppedSwords.push({ swordId: loot.swordId, count: loot.count, x: monster.x, y: monster.y, bob: Math.random() * Math.PI * 2 });
+        if (game.droppedSwords.length > 120) game.droppedSwords.shift();
+      }
+      burst(monster.x, monster.y, monster.color, 8);
+      if (!mobsPanel.hidden) renderMobCollection();
     } else {
       surviving.push(monster);
     }
   }
   game.monsters = surviving;
   if (game.monsters.length !== originalMonsterCount) persistGame();
+
+  // Pick up Bee Stingers by walking over them. Stacks merge by exact sword rarity.
+  if (game.droppedSwords?.length) {
+    const remainingDrops = [];
+    for (const drop of game.droppedSwords) {
+      if (Math.hypot(drop.x - player.x, drop.y - player.y) <= player.radius + 30) {
+        addSwordStack(drop.swordId, drop.count || 1);
+        const sword = getSwordDefinition(drop.swordId);
+        addChat(`${sword?.name || 'Bee Stinger'} x${drop.count || 1} collected!`, 'boss');
+        persistGame();
+      } else remainingDrops.push(drop);
+    }
+    game.droppedSwords = remainingDrops;
+  }
 
   for (const remote of remotePlayers.values()) {
     remote.x += (remote.targetX - remote.x) * Math.min(1, dt * 12);
@@ -1342,12 +1505,12 @@ function update(dt) {
     particle.vy *= Math.pow(.08, dt);
     particle.life -= dt;
   }
-  game.particles = game.particles.filter(particle => particle.life > 0);
+  if (game.particles.length) game.particles = game.particles.filter(particle => particle.life > 0);
   for (const damage of game.damageNumbers) {
     damage.life -= dt;
     damage.y -= damage.rise * dt;
   }
-  game.damageNumbers = game.damageNumbers.filter(damage => damage.life > 0);
+  if (game.damageNumbers.length) game.damageNumbers = game.damageNumbers.filter(damage => damage.life > 0);
 
   if (player.hp <= 0) {
     player.hp = 0;
@@ -1378,26 +1541,37 @@ function seededRandom(ix, iy) {
 
 
 
-function drawWorldGrass(cameraX, cameraY, width, height) {
-  const spacing = 86;
-  const startX = Math.floor((cameraX - width / 2) / spacing) - 1;
-  const endX = Math.ceil((cameraX + width / 2) / spacing) + 1;
-  const startY = Math.floor((cameraY - height / 2) / spacing) - 1;
-  const endY = Math.ceil((cameraY + height / 2) / spacing) + 1;
-  for (let ix = startX; ix <= endX; ix++) {
-    for (let iy = startY; iy <= endY; iy++) {
+let grassPattern = null;
+const GRASS_TILE_SIZE = 448; // Four world grass cells, cached once and repeated while the camera moves.
+function getGrassPattern() {
+  if (grassPattern) return grassPattern;
+  const tile = document.createElement('canvas');
+  tile.width = GRASS_TILE_SIZE;
+  tile.height = GRASS_TILE_SIZE;
+  const tileCtx = tile.getContext('2d');
+  const spacing = 112;
+  for (let ix = 0; ix < 4; ix++) {
+    for (let iy = 0; iy < 4; iy++) {
       const random = seededRandom(ix, iy);
-      const worldX = ix * spacing + random * 46;
-      const worldY = iy * spacing + seededRandom(iy, ix) * 46;
-      if (worldX < WORLD.left || worldX > WORLD.right || worldY < WORLD.top || worldY > WORLD.bottom) continue;
-      const sx = width / 2 + worldX - cameraX;
-      const sy = height / 2 + worldY - cameraY;
-      ctx.fillStyle = random > .5 ? 'rgba(205,232,173,.16)' : 'rgba(8,24,13,.22)';
-      ctx.beginPath();
-      ctx.ellipse(sx, sy, 1.4 + random * 1.8, 3 + random * 2, random * 2, 0, Math.PI * 2);
-      ctx.fill();
+      const x = ix * spacing + random * 46;
+      const y = iy * spacing + seededRandom(iy, ix) * 46;
+      tileCtx.fillStyle = random > .5 ? 'rgba(205,232,173,.16)' : 'rgba(8,24,13,.22)';
+      tileCtx.beginPath();
+      tileCtx.ellipse(x, y, 1.4 + random * 1.8, 3 + random * 2, random * 2, 0, Math.PI * 2);
+      tileCtx.fill();
     }
   }
+  grassPattern = ctx.createPattern(tile, 'repeat');
+  return grassPattern;
+}
+function drawWorldGrass(cameraX, cameraY, width, height) {
+  const pattern = getGrassPattern();
+  if (!pattern) return;
+  const offsetX = ((width / 2 - cameraX) % GRASS_TILE_SIZE + GRASS_TILE_SIZE) % GRASS_TILE_SIZE;
+  const offsetY = ((height / 2 - cameraY) % GRASS_TILE_SIZE + GRASS_TILE_SIZE) % GRASS_TILE_SIZE;
+  pattern.setTransform({ a: 1, b: 0, c: 0, d: 1, e: offsetX, f: offsetY });
+  ctx.fillStyle = pattern;
+  ctx.fillRect(0, 0, width, height);
 }
 
 function worldToScreen(x, y, cameraX, cameraY) {
@@ -1416,51 +1590,58 @@ function drawBiome(zone, index, cameraX, cameraY) {
   ctx.fillRect(point.x, point.y, zone.width, zone.height);
 }
 
+const wallSpriteCache = new Map();
+function createWallSprite(wall, index) {
+  const pad = 24;
+  const sprite = document.createElement('canvas');
+  sprite.width = Math.max(1, Math.ceil(wall.width + pad * 2));
+  sprite.height = Math.max(1, Math.ceil(wall.height + pad * 2));
+  const c = sprite.getContext('2d');
+  const x = pad, y = pad;
+  c.save();
+  c.shadowColor = 'rgba(15,20,10,.40)';
+  c.shadowBlur = wall.divider ? 16 : 11;
+  c.shadowOffsetY = 5;
+  const gradient = wall.width > wall.height
+    ? c.createLinearGradient(0, y, 0, y + wall.height)
+    : c.createLinearGradient(x, 0, x + wall.width, 0);
+  gradient.addColorStop(0, '#9a7044'); gradient.addColorStop(.22, '#805a36');
+  gradient.addColorStop(.68, '#67472e'); gradient.addColorStop(1, '#493522');
+  c.fillStyle = gradient;
+  c.beginPath(); c.roundRect(x, y, wall.width, wall.height, Math.min(18, wall.divider ? 13 : 9)); c.fill();
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+  c.strokeStyle = 'rgba(190,151,91,.62)'; c.lineWidth = wall.divider ? 7 : 5;
+  c.beginPath();
+  if (wall.width > wall.height) { c.moveTo(x + 10, y + 6); c.lineTo(x + wall.width - 10, y + 6); }
+  else { c.moveTo(x + 6, y + 10); c.lineTo(x + 6, y + wall.height - 10); }
+  c.stroke();
+  const seed = (index + 1) * 17;
+  const longSide = Math.max(wall.width, wall.height);
+  const marks = Math.min(22, Math.floor(longSide / 54));
+  for (let mark = 0; mark < marks; mark++) {
+    const t = ((mark * 37 + seed * 11) % 997) / 997;
+    const u = ((mark * 53 + seed * 7) % 991) / 991;
+    const px = x + 8 + (wall.width - 16) * (wall.width > wall.height ? t : u);
+    const py = y + 8 + (wall.height - 16) * (wall.height >= wall.width ? t : u);
+    c.fillStyle = mark % 2 ? 'rgba(40,29,18,.20)' : 'rgba(224,184,119,.19)';
+    c.beginPath(); c.ellipse(px, py, 2.3 + (mark % 3), 1.4 + (mark % 2), (mark % 4) * .3, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+  return { canvas: sprite, pad };
+}
 function drawMazeWalls(cameraX, cameraY) {
   for (let index = 0; index < MAZE_WALLS.length; index++) {
     const wall = MAZE_WALLS[index];
     const point = worldToScreen(wall.x, wall.y, cameraX, cameraY);
-    if (point.x + wall.width < -60 || point.x > window.innerWidth + 60 || point.y + wall.height < -60 || point.y > window.innerHeight + 60) continue;
-    ctx.save();
-    // Raised packed-earth embankments instead of flat dark rectangles.
-    ctx.shadowColor = 'rgba(15,20,10,.40)';
-    ctx.shadowBlur = wall.divider ? 16 : 11;
-    ctx.shadowOffsetY = 5;
-    const gradient = wall.width > wall.height
-      ? ctx.createLinearGradient(0, point.y, 0, point.y + wall.height)
-      : ctx.createLinearGradient(point.x, 0, point.x + wall.width, 0);
-    gradient.addColorStop(0, '#9a7044');
-    gradient.addColorStop(.22, '#805a36');
-    gradient.addColorStop(.68, '#67472e');
-    gradient.addColorStop(1, '#493522');
-    ctx.fillStyle = gradient;
-    ctx.beginPath();
-    ctx.roundRect(point.x, point.y, wall.width, wall.height, Math.min(18, wall.divider ? 13 : 9));
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-    // Soft grassy top lip and compact soil highlights make the walls read as earth.
-    ctx.strokeStyle = 'rgba(190,151,91,.62)';
-    ctx.lineWidth = wall.divider ? 7 : 5;
-    ctx.beginPath();
-    if (wall.width > wall.height) {
-      ctx.moveTo(point.x + 10, point.y + 6); ctx.lineTo(point.x + wall.width - 10, point.y + 6);
-    } else {
-      ctx.moveTo(point.x + 6, point.y + 10); ctx.lineTo(point.x + 6, point.y + wall.height - 10);
+    if (point.x + wall.width < -80 || point.x > window.innerWidth + 80 || point.y + wall.height < -80 || point.y > window.innerHeight + 80) continue;
+    let cached = wallSpriteCache.get(index);
+    if (!cached) {
+      cached = createWallSprite(wall, index);
+      wallSpriteCache.set(index, cached);
+      // Keep the cache bounded when players explore the whole Garden.
+      if (wallSpriteCache.size > 32) wallSpriteCache.delete(wallSpriteCache.keys().next().value);
     }
-    ctx.stroke();
-    const seed = (index + 1) * 17;
-    const longSide = Math.max(wall.width, wall.height);
-    const marks = Math.min(22, Math.floor(longSide / 54));
-    for (let mark = 0; mark < marks; mark++) {
-      const t = ((mark * 37 + seed * 11) % 997) / 997;
-      const u = ((mark * 53 + seed * 7) % 991) / 991;
-      const px = point.x + 8 + (wall.width - 16) * (wall.width > wall.height ? t : u);
-      const py = point.y + 8 + (wall.height - 16) * (wall.height >= wall.width ? t : u);
-      ctx.fillStyle = mark % 2 ? 'rgba(40,29,18,.20)' : 'rgba(224,184,119,.19)';
-      ctx.beginPath(); ctx.ellipse(px, py, 2.3 + (mark % 3), 1.4 + (mark % 2), (mark % 4) * .3, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
+    ctx.drawImage(cached.canvas, point.x - cached.pad, point.y - cached.pad);
   }
 }
 
@@ -1546,21 +1727,46 @@ function drawBeeBody(context, x, y, size, color, wobble = 0, hit = false, facing
   context.restore();
 }
 
+const beeSpriteCache = new Map();
+function getCachedBeeSprite(tierIndex, phase) {
+  if (tierIndex > 5) return null; // Bosses remain live-rendered at full resolution.
+  if (!beeSpriteCache.has(tierIndex)) beeSpriteCache.set(tierIndex, new Array(8));
+  const frames = beeSpriteCache.get(tierIndex);
+  const frameIndex = ((phase % 8) + 8) % 8;
+  if (frames[frameIndex]) return frames[frameIndex];
+  const rarity = RARITIES[tierIndex];
+  const radius = rarity.size;
+  const side = Math.ceil(radius * 2.55 + 12);
+  const sprite = document.createElement('canvas');
+  sprite.width = side; sprite.height = side;
+  const spriteCtx = sprite.getContext('2d');
+  drawBeeBody(spriteCtx, side / 2, side / 2, radius, rarity.color, frameIndex * (Math.PI * 2 / 8), false, 0, false);
+  frames[frameIndex] = sprite;
+  return sprite;
+}
+
 function drawMonster(monster, cameraX, cameraY) {
   const point = worldToScreen(monster.x, monster.y, cameraX, cameraY);
   const x = point.x;
   const y = point.y;
   const size = monster.radius;
   const flash = monster.hitFlash > 0;
-  drawBeeBody(ctx, x, y, size, monster.color, monster.wobble, flash, monster.facing || 0, monster.isBoss);
+  if (!flash && !monster.isBoss && monster.tierIndex <= 5) {
+    const phase = Math.round(((monster.wobble || 0) % (Math.PI * 2)) / (Math.PI * 2) * 8);
+    const sprite = getCachedBeeSprite(monster.tierIndex, phase);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(monster.facing || 0);
+    ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2); ctx.restore();
+  } else {
+    drawBeeBody(ctx, x, y, size, monster.color, monster.wobble, flash, monster.facing || 0, monster.isBoss);
+  }
   ctx.save();
   ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.max(9, Math.min(15, size * .15))}px Inter, sans-serif`;
+  ctx.font = `900 ${Math.max(4, Math.min(6, size * .055))}px Inter, sans-serif`;
   ctx.fillStyle = flash ? '#fff' : monster.color;
-  ctx.shadowColor = '#172115'; ctx.shadowBlur = 6;
+  ctx.shadowColor = '#172115'; ctx.shadowBlur = 2;
   const barWidth = Math.max(50, Math.min(194, size * 2.25));
   const barY = y + size * .76 + 12;
-  ctx.fillText(monster.rarity.toUpperCase(), x, barY - 5);
+  ctx.fillText(monster.rarity.toUpperCase(), x, barY - 3);
   const barH = Math.max(11, Math.min(17, size * .19));
   ctx.fillStyle = 'rgba(9,16,10,.88)';
   roundedRect(ctx, x - barWidth / 2, barY, barWidth, barH, 5); ctx.fill();
@@ -1805,7 +2011,11 @@ function drawParticlesAndNumbers(cameraX, cameraY) {
   }
 }
 
-function drawMinimap() {
+let lastMinimapUpdate = 0;
+function drawMinimap(force = false) {
+  const now = performance.now();
+  if (!force && now - lastMinimapUpdate < 100) return;
+  lastMinimapUpdate = now;
   const width = minimap.width;
   const height = minimap.height;
   miniCtx.clearRect(0, 0, width, height);
@@ -1840,12 +2050,35 @@ function drawMinimap() {
 }
 
 
+function drawDroppedSwords(cameraX, cameraY) {
+  if (!game.droppedSwords?.length) return;
+  for (const drop of game.droppedSwords) {
+    const point = worldToScreen(drop.x, drop.y, cameraX, cameraY);
+    if (point.x < -55 || point.x > window.innerWidth + 55 || point.y < -55 || point.y > window.innerHeight + 55) continue;
+    const sword = getSwordDefinition(drop.swordId);
+    if (!sword) continue;
+    const pulse = 1 + Math.sin(game.elapsed * 4 + (drop.bob || 0)) * .08;
+    ctx.save(); ctx.globalAlpha = .95; ctx.shadowColor = sword.color; ctx.shadowBlur = 10;
+    ctx.strokeStyle = sword.color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(point.x, point.y, 17 * pulse, 0, Math.PI * 2); ctx.stroke();
+    drawSwordIconAt(ctx, point.x, point.y, 31, sword);
+    if ((drop.count || 1) > 1) { ctx.shadowBlur = 0; canvasText(`${drop.count}x`, point.x + 15, point.y - 13, 8, '#fff', 900, 'center'); }
+    ctx.restore();
+  }
+}
+
 function draw() {
   if (!game) return;
   const cameraX = game.player.x;
   const cameraY = game.player.y;
   drawGarden(cameraX, cameraY);
-  for (const monster of game.monsters) drawMonster(monster, cameraX, cameraY);
+  drawDroppedSwords(cameraX, cameraY);
+  const viewMargin = 360;
+  for (const monster of game.monsters) {
+    const sx = monster.x - cameraX, sy = monster.y - cameraY;
+    if (sx < -window.innerWidth / 2 - viewMargin || sx > window.innerWidth / 2 + viewMargin || sy < -window.innerHeight / 2 - viewMargin || sy > window.innerHeight / 2 + viewMargin) continue;
+    drawMonster(monster, cameraX, cameraY);
+  }
   for (const remote of remotePlayers.values()) drawRemotePlayer(remote, cameraX, cameraY);
   drawParticlesAndNumbers(cameraX, cameraY);
   if (!game.dead) {
@@ -1977,7 +2210,7 @@ function drawCanvasHud() {
   canvasButton('×', w - 46, 7, 36, 36, 'back', false, true, 24);
   canvasText(`${Math.round(smoothedFps || 0)} FPS · ${Math.round(currentFrameMs)} MS`, w - 10, 59, compact ? 7 : 8, '#b7c9b0', 800, 'right');
 
-  const equipped = game.inventory.find(item => item.id === game.equippedSwordId) || null;
+  const equipped = getSwordDefinition(game.equippedSwordId);
   const slotSize = compact ? 58 : 68;
   const slotX = Math.round(w / 2 - slotSize / 2);
   const slotY = h - slotSize - (compact ? 10 : 13);
@@ -1987,10 +2220,10 @@ function drawCanvasHud() {
     // Short landscape screens use a horizontal pair to preserve space above the touch pad.
     const shortScreen = h < 520;
     if (shortScreen) {
-      canvasButton('⚔ SWORDS', 14, 96, 88, 34, 'swords', false, false, 8);
+      canvasButton('⚔ WEAPONRY', 14, 96, 88, 34, 'swords', false, false, 8);
       canvasButton('🐝 MOBS', 108, 96, 82, 34, 'mobs', false, false, 8);
     } else {
-      canvasButton('⚔ SWORDS', 14, 96, 88, 36, 'swords', false, false, 8);
+      canvasButton('⚔ WEAPONRY', 14, 96, 88, 36, 'swords', false, false, 8);
       canvasButton('🐝 MOBS', 14, 138, 82, 36, 'mobs', false, false, 8);
     }
     const chatX = 14, chatY = shortScreen ? 138 : 182, chatW = 178, chatH = shortScreen ? 54 : 76;
@@ -2032,7 +2265,7 @@ function drawCanvasHud() {
   } else {
     // Desktop: SWORDS and MOBS are stacked above the compact chat panel.
     const toggleY = h - 222;
-    canvasButton('⚔  SWORDS  [Z]', 14, toggleY, 136, 34, 'swords');
+    canvasButton('⚔  WEAPONRY  [Z]', 14, toggleY, 136, 34, 'swords');
     canvasButton('🐝  MOBS  [V]', 14, toggleY + 40, 136, 34, 'mobs');
     const chatX = 14, chatY = h - 136, chatW = 286, chatH = 118;
     canvasPanel(chatX, chatY, chatW, chatH, 'rgba(8,17,11,.83)', 'rgba(189,222,185,.18)', 8);
@@ -2058,7 +2291,7 @@ function drawCanvasHud() {
   canvasPanel(slotX, slotY, slotSize, slotSize,
     canvasUi.hoverKey === 'weapon-slot' || (canvasUi.drag && canvasUi.drag.moved) ? 'rgba(33,66,39,.97)' : 'rgba(9,18,12,.90)',
     canvasUi.pressedKey === 'weapon-slot' ? '#ffffff' : (equipped ? equipped.color : 'rgba(190,207,185,.52)'), 10);
-  if (equipped) drawSwordIconAt(ctx, slotX + slotSize / 2, slotY + slotSize / 2, slotSize * .56, equipped.color || '#c99b60');
+  if (equipped) drawSwordIconAt(ctx, slotX + slotSize / 2, slotY + slotSize / 2, slotSize * .56, equipped);
   canvasText('1', slotX + 7, slotY + 12, 8, '#8da18a', 900);
   uiHit('weapon-slot', slotX, slotY, slotSize, slotSize);
 
@@ -2068,16 +2301,19 @@ function drawCanvasHud() {
 
   if (canvasUi.drag) {
     const sword = game.inventory.find(item => item.id === canvasUi.drag.swordId);
-    if (sword) { ctx.save(); ctx.globalAlpha = .9; ctx.shadowColor = sword.color; ctx.shadowBlur = 16; drawSwordIconAt(ctx, pointer.x, pointer.y, 52, sword.color || '#c99b60'); ctx.restore(); canvasText('DROP IN SLOT', pointer.x, pointer.y + 38, 8, '#e9f7db', 900, 'center'); }
+    if (sword) { ctx.save(); ctx.globalAlpha = .9; ctx.shadowColor = sword.color; ctx.shadowBlur = 16; drawSwordIconAt(ctx, pointer.x, pointer.y, 52, sword); ctx.restore(); canvasText('DROP IN SLOT', pointer.x, pointer.y + 38, 8, '#e9f7db', 900, 'center'); }
   }
   if (game.dead) drawCanvasDeathScreen(w, h);
   if (isReturningToMenu) drawCanvasLoading(w, h);
 }
 
-function drawSwordIconAt(context, centerX, centerY, size, color) {
+function drawSwordIconAt(context, centerX, centerY, size, swordOrColor) {
+  const sword = swordOrColor && typeof swordOrColor === 'object' ? swordOrColor : null;
+  const color = sword ? (sword.color || '#c99b60') : (swordOrColor || '#c99b60');
   context.save();
   context.translate(centerX - size / 2, centerY - size / 2);
-  drawSwordIconOn(context, size, color);
+  if (sword?.type === 'bee-stinger') drawBeeStingerSwordIconOn(context, size, color);
+  else drawSwordIconOn(context, size, color);
   context.restore();
 }
 
@@ -2090,34 +2326,35 @@ function drawCanvasTooltip(x, y, width, lines) {
 
 function drawCanvasInventoryPanel(type, w, h, compact) {
   const isSwords = type === 'swords';
-  const width = isSwords ? Math.min(w - 28, compact ? 344 : 390) : Math.min(w - 24, compact ? 420 : 720);
+  const width = isSwords ? Math.min(w - 28, compact ? 344 : 420) : Math.min(w - 16, compact ? 760 : 760);
   const x = (w - width) / 2;
-  const height = isSwords ? 166 : 216;
-  const y = compact ? Math.max(112, (h - height) / 2) : Math.max(96, h - height - 116);
+  const height = isSwords ? 252 : 126;
+  const y = compact ? Math.max(88, (h - height) / 2) : Math.max(96, h - height - 116);
   canvasPanel(x, y, width, height, 'rgba(8,17,11,.97)', 'rgba(189,222,185,.36)', 10);
-  canvasText(isSwords ? '⚔  SWORDS' : '🐝  BEE COLLECTION', x + 14, y + 23, 11, '#f0f6eb', 900);
-  canvasText(isSwords ? 'DRAG A SWORD TO SLOT 1' : 'DEFEAT BEES TO FILL A SLOT', x + width - 42, y + 22, 7, '#8fa38b', 800, 'right');
+  canvasText(isSwords ? '⚔  WEAPONRY' : '🐝  BEE COLLECTION', x + 14, y + 23, 11, '#f0f6eb', 900);
+  canvasText(isSwords ? 'DRAG A STINGER TO SLOT 1' : 'DEFEAT BEES TO FILL A SLOT', x + width - 42, y + 22, 7, '#8fa38b', 800, 'right');
   uiHit('panel-block', x + 2, y + 30, width - 4, height - 32, { key: `${type}-panel` });
   canvasButton('×', x + width - 32, y + 5, 24, 24, `${type}-close`, false, true, 16);
 
   if (isSwords) {
-    const available = game.inventory.filter(item => item.id !== game.equippedSwordId);
+    const available = game.inventory.filter(item => item.count > 0);
     if (!available.length) {
-      canvasText(game.equippedSwordId ? 'Your sword is equipped in the bottom slot.' : 'No swords in your inventory.', x + 14, y + 86, 9, '#9bac96', 600);
+      canvasText(game.equippedSwordId ? 'Your weapon is equipped in the bottom slot.' : 'No weapons in your inventory.', x + 14, y + 86, 9, '#9bac96', 600);
       return;
     }
     const cols = Math.min(4, available.length);
     const gap = 8;
     const cellW = Math.floor((width - 28 - gap * (cols - 1)) / cols);
     let swordTooltip = null;
-    available.slice(0, 8).forEach((sword, index) => {
+    available.slice(0, 12).forEach((sword, index) => {
       const col = index % cols, row = Math.floor(index / cols);
       const cx = x + 14 + col * (cellW + gap);
       const cy = y + 40 + row * 58;
       const hovered = canvasUi.hoverKey === sword.id;
       canvasPanel(cx, cy, cellW, 52, hovered ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.045)', sword.color || '#a7aaa3', 8);
       const iconSize = Math.min(42, cellW * .66);
-      drawSwordIconAt(ctx, cx + cellW / 2, cy + 26, iconSize, sword.color || '#c99b60');
+      drawSwordIconAt(ctx, cx + cellW / 2, cy + 26, iconSize, sword);
+      canvasText(`${sword.count}x`, cx + cellW - 5, cy + 11, 8, '#f5f8ed', 900, 'right');
       uiHit('sword-item', cx, cy, cellW, 52, { swordId: sword.id, key: sword.id });
       if (hovered) swordTooltip = { sword, cx, cy, cellW };
     });
@@ -2131,38 +2368,38 @@ function drawCanvasInventoryPanel(type, w, h, compact) {
   }
 
   const tiers = MOB_COLLECTION_TIERS;
-  const cols = 7;
-  const gap = 5;
+  const cols = tiers.length; // Keep every Bee rarity in a single horizontal row.
+  const gap = 3;
   const cellW = (width - 24 - gap * (cols - 1)) / cols;
   let mobTooltip = null;
   tiers.forEach((tierIndex, itemIndex) => {
     const rarity = RARITIES[tierIndex];
-    const column = itemIndex % cols;
-    const row = Math.floor(itemIndex / cols);
-    const cx = x + 12 + column * (cellW + gap);
-    const cellY = y + 39 + row * 82;
+    const cx = x + 12 + itemIndex * (cellW + gap);
+    const cellY = y + 39;
+    const cellH = 75;
     const kills = game.killCounts[tierIndex] || 0;
     const unlocked = kills > 0;
     const hovered = canvasUi.hoverKey === `bee-${tierIndex}`;
-    canvasPanel(cx, cellY, cellW, 78, hovered ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.025)', unlocked ? rarity.color : 'rgba(181,204,174,.16)', 6);
+    canvasPanel(cx, cellY, cellW, cellH, hovered ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.025)', unlocked ? rarity.color : 'rgba(181,204,174,.16)', 5);
     if (unlocked) {
-      drawBeeBody(ctx, cx + cellW / 2, cellY + 31, Math.min(24, cellW * .34), rarity.color, 1.4, false, 0, tierIndex === 7);
-      canvasText(rarity.name.toUpperCase(), cx + cellW / 2, cellY + 58, 6.7, rarity.color, 900, 'center');
-      canvasText(`${kills}`, cx + cellW / 2, cellY + 70, 7, '#c7d5c1', 700, 'center');
-      uiHit('mob-item', cx, cellY, cellW, 78, { key: `bee-${tierIndex}`, tierIndex });
+      const iconSize = Math.max(13, Math.min(28, cellW * .66));
+      drawBeeBody(ctx, cx + cellW / 2, cellY + 29, iconSize, rarity.color, 1.4, false, 0, tierIndex >= 6);
+      canvasText(rarity.name.toUpperCase(), cx + cellW / 2, cellY + 53, Math.max(4.5, Math.min(6.2, cellW * .12)), rarity.color, 900, 'center');
+      canvasText(`${kills}`, cx + cellW / 2, cellY + 66, 6, '#c7d5c1', 700, 'center');
+      uiHit('mob-item', cx, cellY, cellW, cellH, { key: `bee-${tierIndex}`, tierIndex });
       if (hovered) mobTooltip = { rarity, cx, cy: cellY };
     } else {
-      // Empty slots stay empty: no lock icon, placeholder creature or locked text.
-      ctx.save(); ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(187,208,179,.18)'; ctx.lineWidth = 1;
-      roundedRect(ctx, cx + 5, cellY + 5, cellW - 10, 68, 5); ctx.stroke(); ctx.restore();
-      uiHit('mob-empty', cx, cellY, cellW, 78, { key: `bee-${tierIndex}`, tierIndex });
+      ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = 'rgba(187,208,179,.18)'; ctx.lineWidth = 1;
+      roundedRect(ctx, cx + 3, cellY + 4, cellW - 6, cellH - 8, 4); ctx.stroke(); ctx.restore();
+      uiHit('mob-empty', cx, cellY, cellW, cellH, { key: `bee-${tierIndex}`, tierIndex });
     }
   });
+
   if (mobTooltip) {
     const tipW = 142;
-    let tipX = mobTooltip.cx + cellW + 8;
-    if (tipX + tipW > w - 8) tipX = Math.max(8, mobTooltip.cx - tipW - 8);
-    const tipY = Math.max(72, Math.min(h - 54, mobTooltip.cy + 8));
+    let tipX = mobTooltip.cx + cellW / 2 - tipW / 2;
+    tipX = Math.max(8, Math.min(w - tipW - 8, tipX));
+    const tipY = Math.max(72, Math.min(h - 54, mobTooltip.cy - 68));
     drawCanvasTooltip(tipX, tipY, tipW, [
       { text: `Heal: ${numberFormat.format(mobTooltip.rarity.hp)}`, color: '#8de99b' },
       { text: `Body Damage: ${numberFormat.format(mobTooltip.rarity.damage)}`, color: '#ff696f' }
@@ -2196,12 +2433,20 @@ function drawCanvasLoading(w, h) {
 }
 
 function equipSwordById(swordId) {
-  if (!game) return;
-  if (!game.inventory.some(item => item.id === swordId)) return;
+  if (!game || game.equippedSwordId === swordId) return;
+  const stack = game.inventory.find(item => item.id === swordId && item.count > 0);
+  if (!stack) return;
+  if (game.equippedSwordId) addSwordStack(game.equippedSwordId, 1);
+  stack.count -= 1;
+  if (stack.count <= 0) game.inventory = game.inventory.filter(item => item.count > 0);
   game.equippedSwordId = swordId;
-  renderInventory();
-  drawWeaponSlot();
-  persistGame();
+  renderInventory(); drawWeaponSlot(); persistGame();
+}
+function unequipSword() {
+  if (!game?.equippedSwordId) return;
+  addSwordStack(game.equippedSwordId, 1);
+  game.equippedSwordId = null;
+  renderInventory(); drawWeaponSlot(); persistGame();
 }
 
 function dispatchCanvasUiAction(hit) {
@@ -2226,8 +2471,7 @@ function dispatchCanvasUiAction(hit) {
   if (hit.id === 'mobs-close') { mobsPanel.hidden = true; document.querySelector('#mobs-toggle').setAttribute('aria-expanded', 'false'); return; }
   if (hit.id === 'weapon-slot') {
     if (game.equippedSwordId) {
-      game.equippedSwordId = null;
-      renderInventory(); drawWeaponSlot(); persistGame();
+      unequipSword();
     } else {
       swordsPanel.hidden = false;
       mobsPanel.hidden = true;

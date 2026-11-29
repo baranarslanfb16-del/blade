@@ -279,3 +279,8 @@ body, #game-screen, #game-canvas { -webkit-tap-highlight-color:transparent; }
 
 /* Invisible Canvas chat backing input remains keyboard-accessible on mobile. */
 .game-chat #chat-input { position:fixed !important; left:12px !important; bottom:12px !important; width:2px !important; height:2px !important; min-height:2px !important; padding:0 !important; opacity:.01 !important; font-size:16px !important; z-index:1000 !important; pointer-events:auto !important; }
+
+/* v0.7.4 — stackable Bee Stingers and compact one-row Bee collection */
+.inventory-stack-count { position:absolute; top:3px; right:5px; padding:2px 4px; border-radius:5px; color:#f4f8ee; background:rgba(4,10,6,.82); font-size:8px; font-weight:900; }
+.inventory-item { position:relative; }
+#game-canvas { image-rendering:auto; }
