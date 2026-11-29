@@ -1,24 +1,37 @@
-# BLADE.IO — Starter
+# BLADE.IO — Test Arena
 
-İlk sürüm: oyuncu adı alanı, Play butonu ve Updates paneli.
+Bu sürümde sade ana menü, PvP isimli test sunucusu ve tarayıcıda oynanabilen ilk arena prototipi bulunur.
+
+## Şu an çalışanlar
+
+- Oyuncu adı girme ve tarayıcıda saklama
+- PvP test sunucusu seçimi
+- WASD veya ok tuşlarıyla hareket
+- Fareye tıklayarak veya Space tuşuna basarak tahta kılıçla saldırma
+- Oyuncuyu takip eden canavarlar
+- Can, hasar alma, canavar öldürme, XP ve seviye atlama
+- Ölüm ekranı, tekrar deneme ve ana menüye dönme
 
 ## Yerelde çalıştırma
 
-`index.html` dosyasını tarayıcıda açabilirsin. İstersen VS Code Live Server ile de çalıştırabilirsin.
+`index.html` dosyasını tarayıcıda açabilir veya VS Code Live Server kullanabilirsin.
 
 ## Vercel'e yükleme
 
-1. Bu klasörü bir GitHub reposuna yükle.
-2. Vercel'de **Add New → Project** seç.
-3. GitHub reposunu içe aktar.
-4. Framework Preset: **Other** seç. Build Command ve Output Directory alanları boş kalabilir.
-5. Deploy'a bas.
+1. `blade-io-starter` klasöründeki dosyaları GitHub reposuna yükle (mevcut dosyaların üzerine yaz).
+2. Vercel'de bu GitHub projesini aç.
+3. Yeni commit'i gönderdiğinde Vercel otomatik deploy eder. Otomatik deploy kapalıysa **Redeploy** seç.
+4. Deploy tamamlandıktan sonra siteyi yenile. Eski sürüm görünürse Ctrl + F5 yap.
 
-Bu ilk sürüm statik ana menüdür. Gerçek zamanlı çevrim içi oyun, oyuncu hareketi ve sunucu sistemi henüz ekli değildir; bunlar sonraki aşamada ayrı bir multiplayer sunucu altyapısıyla bağlanacak.
+Framework ayarı gerekmez; proje statik HTML/CSS/JavaScript'tir.
 
-## Düzenlenecek temel yerler
+## Önemli: çevrim içi çok oyunculu durumu
 
-- Oyun adı ve başlık: `index.html`
-- Renkler ve görünüm: `style.css` içindeki `:root`
-- İsim kutusu ve Play davranışı: `script.js`
-- Updates: `index.html` içindeki `.update-card` bölümleri
+Menüdeki sunucu şu an kullanıcı isteğine uygun olarak **PvP** diye adlandırılmıştır; ancak bu sürüm gerçek internet çok oyunculusu değildir. Oyun tek tarayıcıda çalışan test prototipidir ve canavarlarla savaşma sistemini denemek içindir. Farklı oyuncuların aynı arenada görünmesi için ayrıca gerçek zamanlı bir sunucu ve oyuncu senkronizasyonu (ör. WebSocket tabanlı backend) kurulmalıdır. Vercel'e yalnızca bu statik dosyaları koymak tek başına multiplayer sağlamaz.
+
+## Dosyalar
+
+- `index.html`: menü, Updates paneli ve oyun arayüzü
+- `style.css`: tasarım ve responsive görünüm
+- `script.js`: oyun döngüsü, hareket, saldırı, canavar yapay zekâsı ve XP sistemi
+- `vercel.json`: Vercel yönlendirme ayarı

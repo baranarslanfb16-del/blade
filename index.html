@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#101522" />
-  <meta name="description" content="BLADE.IO — Canavarlarla savaş, kılıcını geliştir ve arenada güçlen." />
-  <title>BLADE.IO — Enter the Arena</title>
+  <meta name="theme-color" content="#111827" />
+  <meta name="description" content="BLADE.IO — Kılıcını kuşan ve arenada savaş." />
+  <title>BLADE.IO</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -13,96 +13,110 @@
   <div class="orb orb-one" aria-hidden="true"></div>
   <div class="orb orb-two" aria-hidden="true"></div>
 
-  <header class="topbar">
-    <a class="brand" href="#home" aria-label="BLADE.IO ana sayfa">
-      <span class="brand-mark">✦</span>
-      <span>BLADE<span class="brand-dot">.</span>IO</span>
-    </a>
-    <div class="topbar-right">
-      <span class="online-indicator"><i></i> DEVELOPMENT</span>
-      <span class="version">BUILD 0.1.0</span>
-    </div>
-  </header>
-
-  <main id="home" class="layout">
+  <main id="menu-screen" class="layout">
     <section class="hero-panel" aria-labelledby="game-title">
       <div class="arena-art" aria-hidden="true">
         <div class="arena-ring ring-one"></div>
         <div class="arena-ring ring-two"></div>
-        <div class="arena-cross cross-one"></div>
-        <div class="arena-cross cross-two"></div>
-        <div class="mob mob-green"><span></span></div>
-        <div class="mob mob-red"><span></span></div>
-        <div class="mob mob-purple"><span></span></div>
-        <div class="player-core"><div class="player-sword">⚔</div></div>
+        <div class="mob mob-green"></div>
+        <div class="mob mob-red"></div>
+        <div class="mob mob-purple"></div>
         <div class="spark spark-one">✦</div>
         <div class="spark spark-two">✧</div>
-        <div class="spark spark-three">✦</div>
       </div>
 
       <div class="hero-content">
-        <div class="eyebrow"><span></span> THE ARENA IS WAITING</div>
         <h1 id="game-title">BLADE<span>.</span>IO</h1>
         <p class="tagline">Savaş. Güçlen. Efsane ol.</p>
-        <p class="intro">Kılıcını kuşan, canavarlarla savaş ve daha güçlü ekipmanların kilidini aç.</p>
+        <p class="intro">Bir sunucu seç, kılıcını kuşan ve arenaya gir.</p>
+
+        <section class="server-section" aria-labelledby="server-heading">
+          <div class="server-heading">
+            <h2 id="server-heading">SUNUCULAR</h2>
+            <span>1 SUNUCU</span>
+          </div>
+          <button class="server-card selected" id="pvp-server" type="button" aria-pressed="true">
+            <span class="server-icon" aria-hidden="true">⚔</span>
+            <span class="server-info">
+              <strong>PvP</strong>
+              <small>TEST ARENASI</small>
+            </span>
+            <span class="server-status"><i></i> SEÇİLİ</span>
+          </button>
+        </section>
 
         <form id="play-form" class="play-form" autocomplete="off">
           <label class="sr-only" for="player-name">Oyuncu adı</label>
           <div class="name-wrap">
-            <span class="name-icon">✎</span>
+            <span class="name-icon" aria-hidden="true">✎</span>
             <input id="player-name" name="playerName" type="text" maxlength="18" placeholder="Oyuncu adını gir..." spellcheck="false" />
             <span class="name-count" id="name-count">0/18</span>
           </div>
           <button class="play-button" type="submit">
             <span>PLAY</span>
-            <span class="play-arrow">➜</span>
+            <span class="play-arrow" aria-hidden="true">➜</span>
           </button>
         </form>
         <p class="play-message" id="play-message" role="status" aria-live="polite">İlk savaşına hazırlan!</p>
-        <div class="hero-footnote"><span class="keycap">ENTER</span> ile de devam edebilirsin</div>
-      </div>
-
-      <div class="hero-bottom-line">
-        <span><b class="tiny-dot"></b> MULTIPLAYER WORLD</span>
-        <span>MORE FEATURES COMING SOON</span>
+        <p class="controls-hint">W A S D / OKLAR: HAREKET <span>•</span> FARE / SPACE: SALDIRI</p>
       </div>
     </section>
 
     <aside class="updates-panel" aria-labelledby="updates-title">
       <div class="panel-heading">
         <div>
-          <div class="section-kicker">WHAT'S NEW</div>
+          <div class="section-kicker">SON GELİŞMELER</div>
           <h2 id="updates-title">UPDATES</h2>
         </div>
-        <span class="update-count">03</span>
       </div>
 
-      <article class="update-card featured">
-        <div class="update-meta"><span class="tag tag-new">NEW</span><span>BUILD 0.1.0</span></div>
+      <article class="update-card">
+        <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
         <h3>Proje başladı!</h3>
-        <p>BLADE.IO'nun ilk ana menüsü hazırlandı. Yeni özellikler sırayla eklenecek.</p>
+        <p>BLADE.IO ana menüsü ve ilk test arenası hazırlandı.</p>
       </article>
 
       <article class="update-card">
-        <div class="update-meta"><span class="tag tag-dev">IN DEV</span><span>GAMEPLAY</span></div>
-        <h3>Kılıç nadirlikleri</h3>
-        <p>Common'dan Eternal'a uzanan 10 farklı kılıç seviyesi planlandı.</p>
+        <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
+        <h3>Tahta kılıç</h3>
+        <p>Oyuna artık başlangıç kılıcınla girip canavarlarla savaşabilirsin.</p>
       </article>
 
       <article class="update-card">
-        <div class="update-meta"><span class="tag tag-plan">PLANNED</span><span>WORLD</span></div>
-        <h3>Canavarlar ve arena</h3>
-        <p>Canavarlar, savaş sistemi ve çevrim içi sunucular geliştirme listesinde.</p>
+        <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
+        <h3>PvP test arenası</h3>
+        <p>Hareket, saldırı, can ve seviye sistemi ilk test için eklendi.</p>
       </article>
-
-      <div class="updates-footer">
-        <span class="pulse-dot"></span>
-        <span>GELİŞTİRME DEVAM EDİYOR</span>
-      </div>
+      <div class="updates-footer"><span class="pulse-dot"></span> YENİ ÖZELLİKLER EKLENİYOR</div>
     </aside>
   </main>
 
-  <footer class="footer">
+  <main id="game-screen" class="game-screen" hidden>
+    <canvas id="game-canvas" aria-label="BLADE.IO oyun alanı"></canvas>
+    <div class="game-hud">
+      <div class="hud-player">
+        <div class="hud-name-row"><strong id="hud-name">Oyuncu</strong><span id="hud-level">LVL 1</span></div>
+        <div class="bar-label"><span>CAN</span><span id="hp-label">100 / 100</span></div>
+        <div class="bar hp-bar"><i id="hp-fill"></i></div>
+        <div class="bar-label xp-label"><span>XP</span><span id="xp-label">0 / 25</span></div>
+        <div class="bar xp-bar"><i id="xp-fill"></i></div>
+      </div>
+      <div class="hud-sword"><span class="sword-emoji">⚔</span><span><small>KUŞANILAN KILIÇ</small><strong>Tahta Kılıç</strong></span></div>
+      <button id="back-button" class="back-button" type="button">MENÜYE DÖN</button>
+    </div>
+    <div class="game-tip" id="game-tip">WASD / OKLAR ile hareket et · FAREYE TIKLA veya SPACE ile saldır</div>
+    <div id="game-over" class="game-over" hidden>
+      <div class="game-over-card">
+        <p>ARENA SONU</p>
+        <h2>Yere düştün!</h2>
+        <span id="final-level">Seviye 1</span>
+        <button id="retry-button" type="button" class="play-button">TEKRAR DENE <span>➜</span></button>
+        <button id="game-menu-button" type="button" class="text-button">ANA MENÜ</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer" id="menu-footer">
     <span>© 2026 BLADE.IO</span>
     <span>MADE FOR THE ARENA <b>✦</b></span>
   </footer>
