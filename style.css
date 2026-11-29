@@ -204,7 +204,7 @@ h1 span { color: var(--lime); }
 }
 
 
-/* v0.6.1: all visible in-game UI is rendered on the main Canvas.
+/* v0.7.0: all visible in-game UI is rendered on the main Canvas.
    DOM controls remain only as invisible keyboard/accessibility backing elements. */
 .game-hud,
 .inventory-dock,

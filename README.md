@@ -1,29 +1,51 @@
-# BLADE.IO — Garden Arena Prototype (v0.6.1)
+# BLADE.IO — Garden Arena Prototype (v0.7.0)
 
-## v0.6.1 restoration update
+## v0.7.0 — Grand Labyrinth update
 
-- Restored the exact connected Garden map from v0.5.0: the same ten chamber positions, chamber sizes, corridor routes, world bounds, and minimap layout.
-- Restored the original v0.5.0 player avatar and monster art. These designs are now treated as the game's fixed visual baseline and are not to be changed unless explicitly requested.
-- Kept the v0.6.0 features: save migration, SWORDS and MOBS panels, sword hotbar, chat input and announcements, Canvas death screen, wall sliding, monster separation physics, and Supabase player presence/chat.
-- Existing v0.6 saves are migrated once into the connected Garden. Player level, XP, kill counts, inventory and equipped sword are retained; radial-map monsters are moved into their matching rarity chambers.
-- Monsters spawn in their own rarity chambers, including while those chambers are off-screen. They remain in the saved world when the player changes rooms or restarts after death.
+- Replaced the small chamber layout with ten huge, connected rarity biomes arranged as one continuous serpentine world.
+- Added broad, winding physical maze walls. The walls are solid for players and monsters; player movement uses substeps and wall sliding.
+- Removed the enclosing chamber outlines so the walkable maze walls—not room borders—define the world.
+- Added clear central boss plazas in Unique and Eternal so their 288-radius creatures have valid spawn space.
+- Preserved the original v0.5.0 `drawMonster()` and `drawPlayer()` art functions byte-for-byte. Do not change either design unless the user explicitly requests it.
+- Kept the only current weapon as the Common Wooden Sword. No new sword types or drops have been added.
+- Sword attacks now hit every monster caught in the forward swing arc, not just one target.
+- SWORDS inventory supports pointer/touch drag-and-drop onto the bottom-center weapon slot. The empty slot has no plus sign.
+- Canvas buttons show hover and pressed states. The top-right `×` becomes bright red on hover/press; other buttons and inventory tiles also respond visually.
+- All visible in-game HUD, chat, minimap, inventory, mobs collection, weapon slot, death screen and loading overlay are drawn on the main Canvas. Hidden DOM elements remain only as backing inputs/state hooks.
+
+## Biome spawn rules
+
+- Common: Common only.
+- Unusual: mostly Unusual, with a small Common chance.
+- Rare: Unusual only.
+- Epic: Rare only.
+- Legendary: Legendary, with a 4% Epic chance.
+- Mythic: first 650 world units from the northern entry can spawn Legendary at an 18% chance; the remainder is Mythic only.
+- Ultra: Mythic regular spawns; the timed Ultra boss is separate.
+- Super: no ordinary mob spawns. When the Super boss appears, five Mythics spawn around it. If an escort dies while Super lives, replacements arrive one at a time after 90 seconds. No new escorts spawn after Super is defeated.
+- Unique: Unique only.
+- Eternal: Eternal only.
+
+Every normal biome spawns its initial pack as soon as the game starts. Per-biome timers continue while the biome is off-screen. Ultra, Super, Unique and Eternal are special timed spawns and are deliberately hidden from the minimap.
 
 ## Controls
 
 - `WASD` / arrow keys: move
-- Mouse click / `SPACE`: attack (requires an equipped sword)
-- `Z`: open or close SWORDS
-- `V`: open or close MOBS
-- `1`: equip / unequip the hotbar sword
-- Click the bottom-center slot to unequip; click a sword tile in SWORDS to equip it
-- Chat input: type a message and press Enter
+- Mouse click / `SPACE`: attack (requires the Wooden Sword to be equipped)
+- `Z`: open/close SWORDS
+- `V`: open/close MOBS
+- Drag the Wooden Sword tile onto the bottom-center slot to equip it
+- Click the equipped slot to unequip it
+- Chat: focus the Canvas chat input and press Enter to send
 - Top-right `×`: return to the main menu
+- `RESTART`: respawn at Common; living monsters remain in the world
+- `BACK`: return to the main menu
 
 ## Local save behavior
 
-The game stores the save in this browser's local storage. The one-time map migration keeps player progression and inventory while moving the world back onto the original Garden map. Returning to the menu, refreshing, or reopening the site in the same browser profile keeps the saved inventory, levels, monster kills, unlocked MOBS and living monster state.
+The game stores the save in this browser's local storage. The v0.7.0 map migration retains level, XP, kills, inventory, unlocked MOBS and monster HP, relocating saved monsters into the new biome layout and returning the player to the Common spawn. The game does not leave a corpse after death.
 
-Incognito/private windows and other browsers have separate local storage. They will not share this local save.
+Incognito/private windows and other browsers have separate local storage. They do not share a local save.
 
 ## Enable online players and chat
 
@@ -41,24 +63,15 @@ Only use the browser-safe **publishable** key in `config.js`. Never put a Supaba
 
 This online layer synchronizes player presence, positions and chat. Monster movement, monster HP, sword hits, drops and player damage are still simulated separately in each browser. A later authoritative game-room server is needed before players can fight the exact same monsters or pick up the same drops together.
 
+## Canvas and security note
+
+All visible in-game UI is drawn on the Canvas so it is not ordinary HTML button/text markup. A Canvas is not a security boundary: users can still change client JavaScript through browser Developer Tools. Real anti-cheat requires validating movement, damage, inventory, monster health and drops on a trusted server.
+
 ## Deploy to Vercel
 
-1. Replace the files in your GitHub repository with the contents of this folder, including `config.js`.
+1. Replace the files in the root of your GitHub repository with the five files in this folder.
 2. Push the changes to GitHub.
 3. Vercel should automatically deploy the new commit.
-4. Refresh with `Ctrl + F5`.
+4. Refresh the deployed site with `Ctrl + F5`.
 
 No build command is required. This is a static HTML/CSS/JavaScript project.
-
-
-## v0.6.1 — Original visuals restored
-
-- The map geometry, rarity rooms, paths, monster renderer, and player renderer are restored to the exact v0.5.0 versions.
-- These three visual assets are considered locked: future gameplay/UI updates must not replace them unless explicitly requested.
-- RESTART revives the player at the original Common spawn and keeps the living world monsters unchanged.
-- BACK returns to the main menu through a Canvas LOADING screen.
-- No corpse is left in the world or saved. RESTART returns to the Common spawn and keeps existing living monsters. BACK returns to the menu.
-- Ultra, Super, Unique, and Eternal remain in their world rooms but their positions are hidden from the minimap.
-- All visible in-game HUD, chat, inventory, collection, equipment-slot, death-screen and loading text/buttons are drawn on the main Canvas. A tiny off-screen native input is retained only so keyboards/IME can enter chat text.
-
-Important: Canvas rendering does not make client-side code tamper-proof. A user can still alter JavaScript through browser Developer Tools. Real anti-cheat requires validating movement, damage, inventory, monster health and drops on a trusted server.

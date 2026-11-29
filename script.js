@@ -44,46 +44,87 @@ let networkReady = false;
 let networkSendTimer = 0;
 let saveTimer = 0;
 
-const WORLD = { left: -3100, right: 1800, top: -1250, bottom: 3000 };
+const ZONE_WIDTH = 1800;
+const ZONE_HEIGHT = 1800;
+const WORLD = { left: -4500, right: 4500, top: -1500, bottom: 2100 };
 const WORLD_WIDTH = WORLD.right - WORLD.left;
 const WORLD_HEIGHT = WORLD.bottom - WORLD.top;
-const MAP_PATH_HALF_WIDTH = 88;
-const MAP_VERSION = 'connected-garden-v05';
+const MAP_VERSION = 'grand-maze-biomes-v070';
 const numberFormat = new Intl.NumberFormat('en-US');
 
-// Original connected Garden layout from the v0.5.0 project. Keep these positions,
-// proportions, rooms and paths unchanged unless the user explicitly asks otherwise.
+// Large continuous biomes arranged as a serpentine path. These are areas, not separate chambers.
 const ZONES = [
-  { name: 'Common', color: '#a7aaa3', ground: '#31543b', x: -1190, y: 35, radius: 336 },
-  { name: 'Unusual', color: '#79d45e', ground: '#3e603a', x: -870, y: -650, radius: 308 },
-  { name: 'Rare', color: '#65a9f3', ground: '#344f62', x: -200, y: -720, radius: 325 },
-  { name: 'Epic', color: '#b57ce8', ground: '#4d4264', x: 500, y: -690, radius: 347 },
-  { name: 'Legendary', color: '#f2a64f', ground: '#665038', x: 1190, y: -420, radius: 437 },
-  { name: 'Mythic', color: '#ec637c', ground: '#633c4b', x: 1210, y: 360, radius: 459 },
-  { name: 'Ultra', color: '#f5df63', ground: '#625c35', x: 850, y: 1400, radius: 526 },
-  { name: 'Super', color: '#ef79c9', ground: '#62445e', x: -150, y: 1400, radius: 560 },
-  { name: 'Unique', color: '#54e0d0', ground: '#355e5a', x: -1450, y: 1400, radius: 627 },
-  { name: 'Eternal', color: '#d7d0ff', ground: '#4a4567', x: -2350, y: 2300, radius: 627 }
+  { name: 'Common', color: '#a7aaa3', ground: '#31543b', left: -4500, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -3600, y: -600 },
+  { name: 'Unusual', color: '#79d45e', ground: '#3e603a', left: -2700, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -1800, y: -600 },
+  { name: 'Rare', color: '#65a9f3', ground: '#344f62', left: -900, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 0, y: -600 },
+  { name: 'Epic', color: '#b57ce8', ground: '#4d4264', left: 900, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 1800, y: -600 },
+  { name: 'Legendary', color: '#f2a64f', ground: '#665038', left: 2700, top: -1500, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 3600, y: -600 },
+  { name: 'Mythic', color: '#ec637c', ground: '#633c4b', left: 2700, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 3600, y: 1200 },
+  { name: 'Ultra', color: '#f5df63', ground: '#625c35', left: 900, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 1800, y: 1200 },
+  { name: 'Super', color: '#ef79c9', ground: '#62445e', left: -900, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: 0, y: 1200 },
+  { name: 'Unique', color: '#54e0d0', ground: '#355e5a', left: -2700, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -1800, y: 1200 },
+  { name: 'Eternal', color: '#d7d0ff', ground: '#4a4567', left: -4500, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -3600, y: 1200 }
 ];
 
-const MAP_ROUTES = [
-  // v0.5.0 Garden paths: fixed visual asset; do not alter unless the user explicitly asks.
-  { tier: 0, points: [[-1190, 35], [-1130, -180], [-1050, -355], [-970, -490], [-870, -650]] },
-  { tier: 1, points: [[-870, -650], [-650, -685], [-420, -700], [-200, -720]] },
-  { tier: 2, points: [[-200, -720], [30, -725], [270, -710], [500, -690]] },
-  { tier: 3, points: [[500, -690], [760, -660], [990, -565], [1190, -420]] },
-  { tier: 4, points: [[1190, -420], [1330, -205], [1320, 45], [1210, 360]] },
-  { tier: 5, points: [[1210, 360], [1050, 650], [950, 980], [850, 1400]] },
-  { tier: 6, points: [[850, 1400], [550, 1430], [200, 1410], [-150, 1400]] },
-  { tier: 7, points: [[-150, 1400], [-500, 1420], [-900, 1435], [-1450, 1400]] },
-  { tier: 8, points: [[-1450, 1400], [-1650, 1540], [-1850, 1700]] },
-  { tier: 2, points: [[-500, -705], [-560, -500], [-430, -390], [-245, -410]] },
-  { tier: 3, points: [[410, -700], [360, -485], [500, -360], [700, -385]] },
-  { tier: 5, points: [[1215, 220], [1450, 170], [1590, 275], [1580, 470]] },
-  { tier: 6, points: [[880, 1380], [1040, 1650], [850, 1850], [620, 1900]] },
-  { tier: 8, points: [[-1430, 1370], [-1260, 1180], [-1080, 1160], [-940, 1290]] },
-  { tier: 9, points: [[-1850, 1700], [-2070, 1910], [-2200, 2080], [-2350, 2300]] }
-];
+// Physical maze walls. Their ends stay open so every biome remains connected and traversable.
+const MAZE_WALLS = ZONES.flatMap((zone, index) => {
+  const l = zone.left, t = zone.top;
+  // A broad, connected labyrinth in every biome. Openings alternate so players
+  // must follow winding lanes rather than walking through tiny isolated rooms.
+  const corridor = index >= 8 ? 690 : (index === 7 ? 570 : (index === 6 ? 500 : 455));
+  const verticalXs = [430, 900, 1370].map(offset => l + offset);
+  const verticalGapCenters = [
+    index === 0 ? t + 200 : t + 330 + (index % 3) * 70,
+    t + 1180 - (index % 2) * 90,
+    t + 690 + (index % 4) * 55
+  ];
+  const horizontalYs = index === 0 ? [t + 450, t + 1210] : [t + 610, t + 1210];
+  const horizontalGapCenters = [
+    index === 0 ? l + 260 : l + 1120 - (index % 3) * 110,
+    l + 510 + (index % 4) * 85
+  ];
+  const walls = [];
+  const thickness = 58;
+  for (let i = 0; i < verticalXs.length; i++) {
+    const x = verticalXs[i];
+    const gapStart = verticalGapCenters[i] - corridor / 2;
+    const gapEnd = verticalGapCenters[i] + corridor / 2;
+    if (gapStart > t + 70) walls.push({ x, y: t + 70, width: thickness, height: gapStart - (t + 70), zone: index });
+    if (gapEnd < t + ZONE_HEIGHT - 70) walls.push({ x, y: gapEnd, width: thickness, height: t + ZONE_HEIGHT - 70 - gapEnd, zone: index });
+  }
+  for (let i = 0; i < horizontalYs.length; i++) {
+    const y = horizontalYs[i];
+    const gapStart = horizontalGapCenters[i] - corridor / 2;
+    const gapEnd = horizontalGapCenters[i] + corridor / 2;
+    if (gapStart > l + 70) walls.push({ x: l + 70, y, width: gapStart - (l + 70), height: thickness, zone: index });
+    if (gapEnd < l + ZONE_WIDTH - 70) walls.push({ x: gapEnd, y, width: l + ZONE_WIDTH - 70 - gapEnd, height: thickness, zone: index });
+  }
+  // Short offset dead-end walls add the familiar maze feel without sealing lanes.
+  const offsets = [
+    [190, 980, 350, 60], [1060, 220, 60, 310],
+    [1490, 980, 60, 390], [690, 1510, 390, 58]
+  ];
+  for (const [ox, oy, ww, hh] of offsets) {
+    const x = l + ox, y = t + oy;
+    if (index >= 8 && (ww > 300 || hh > 300)) continue;
+    if (index === 7 && (ww > 300 || hh > 300)) continue;
+    walls.push({ x, y, width: ww, height: hh, zone: index });
+  }
+  if (index >= 8) {
+    // A clear central boss plaza is required for the 288-radius Unique/Eternal bodies.
+    // The surrounding labyrinth remains intact, but never blocks their spawn point.
+    const plaza = { x: l + 500, y: t + 500, width: 800, height: 800 };
+    return walls.filter(wall =>
+      wall.x + wall.width <= plaza.x || wall.x >= plaza.x + plaza.width ||
+      wall.y + wall.height <= plaza.y || wall.y >= plaza.y + plaza.height
+    );
+  }
+  return walls;
+});
+
+const COMMON_SPAWN = { x: ZONES[0].left + 250, y: ZONES[0].top + 270 };
+const ZONE_SPAWN_INTERVALS = [2.0, 2.3, 2.6, 2.9, 4.0, 3.4, 4.2, 999, 999, 999];
+const ZONE_INITIAL_COUNTS = [9, 9, 9, 8, 7, 9, 8, 0, 0, 0];
 
 // Combat values and large-rarity sizes from the original Garden project.
 // Eternal intentionally shares Unique's stats and body size, with a rarer spawn.
@@ -221,7 +262,7 @@ function persistGame() {
   if (!game) return;
   try {
     const save = {
-      version: 3,
+      version: 4,
       mapVersion: MAP_VERSION,
       name: game.name,
       player: { ...game.player, hitFlash: 0, swing: 0 },
@@ -233,6 +274,7 @@ function persistGame() {
       elapsed: game.elapsed,
       spawnTimers: game.spawnTimers,
       specialTimers: game.specialTimers,
+      superMythicRespawnTimer: game.superMythicRespawnTimer,
       corpses: [],
       zoneIndex: game.zoneIndex,
       lastZone: game.lastZone
@@ -243,37 +285,63 @@ function persistGame() {
   }
 }
 
+function zoneContains(zone, x, y) {
+  return x >= zone.left && x <= zone.left + zone.width && y >= zone.top && y <= zone.top + zone.height;
+}
+
+function chooseTierForZone(zoneIndex, x, y) {
+  const roll = Math.random() * 100;
+  if (zoneIndex === 0) return 0;
+  if (zoneIndex === 1) return roll < 12 ? 0 : 1;
+  if (zoneIndex === 2) return 1;
+  if (zoneIndex === 3) return 2;
+  if (zoneIndex === 4) return roll < 4 ? 3 : 4;
+  if (zoneIndex === 5) {
+    const zone = ZONES[5];
+    const entryBand = y < zone.top + 650;
+    if (entryBand && roll < 18) return 4;
+    return 5;
+  }
+  if (zoneIndex === 6) return 5; // Ultra biome is mostly Mythic; Ultra itself is a timed special spawn.
+  return null;
+}
+
 function makeInitialMonsters() {
   const monsters = [];
-  const counts = [3, 2, 2, 2, 1, 1];
-  for (let tierIndex = 0; tierIndex < 6; tierIndex++) {
-    for (let i = 0; i < counts[tierIndex]; i++) {
-      const point = findZoneSpawnPoint(tierIndex, monsters, null, false);
-      if (!point) continue;
-      const monster = makeMonster(tierIndex, point.x, point.y);
+  for (let zoneIndex = 0; zoneIndex <= 6; zoneIndex++) {
+    for (let i = 0; i < ZONE_INITIAL_COUNTS[zoneIndex]; i++) {
+      const point = findZoneSpawnPoint(zoneIndex, null, monsters, null, false);
+      if (!point || point.tierIndex == null) continue;
+      const monster = makeMonster(point.tierIndex, point.x, point.y, false, zoneIndex);
       if (monster) monsters.push(monster);
     }
   }
   return monsters;
 }
 
+function defaultZoneForMonster(tierIndex, savedZoneIndex = null) {
+  if (Number.isInteger(savedZoneIndex) && savedZoneIndex >= 0 && savedZoneIndex <= 9) return savedZoneIndex;
+  const defaults = [0, 1, 3, 4, 5, 6, 6, 7, 8, 9];
+  return defaults[tierIndex] ?? 0;
+}
+
 function relocateSavedMonsters(savedMonsters) {
   const relocated = [];
   for (const savedMonster of savedMonsters || []) {
-    if (relocated.length >= 120) break;
+    if (relocated.length >= 220) break;
     const tierIndex = Math.max(0, Math.min(9, Number(savedMonster.tierIndex) || 0));
     const rarity = RARITIES[tierIndex];
-    if (!rarity || !rarity.hp || relocated.filter(monster => monster.tierIndex === tierIndex).length >= 18) continue;
-    const point = findZoneSpawnPoint(tierIndex, relocated, null, Boolean(savedMonster.isBoss));
+    if (!rarity || !rarity.hp) continue;
+    let zoneIndex = defaultZoneForMonster(tierIndex, Number.isInteger(savedMonster.zoneIndex) ? savedMonster.zoneIndex : null);
+    if (rarity.boss) zoneIndex = tierIndex;
+    const point = findZoneSpawnPoint(zoneIndex, tierIndex, relocated, null, Boolean(savedMonster.isBoss || rarity.boss));
     if (!point) continue;
-    const monster = makeMonster(tierIndex, point.x, point.y, Boolean(savedMonster.isBoss));
+    const monster = makeMonster(tierIndex, point.x, point.y, Boolean(savedMonster.isBoss || rarity.boss), zoneIndex);
     if (!monster) continue;
     const oldMax = Number(savedMonster.maxHp) || rarity.hp;
     const oldHp = Number(savedMonster.hp);
     const hpRatio = Number.isFinite(oldHp) ? Math.max(0, Math.min(1, oldHp / oldMax)) : 1;
-    monster.hp = Math.max(0, Math.round(rarity.hp * hpRatio));
-    monster.homeX = monster.wanderX = point.x;
-    monster.homeY = monster.wanderY = point.y;
+    monster.hp = Math.max(1, Math.round(rarity.hp * hpRatio));
     relocated.push(monster);
   }
   return relocated.length ? relocated : makeInitialMonsters();
@@ -285,8 +353,8 @@ function makeGame(playerName) {
     const needsMapMigration = saved.mapVersion !== MAP_VERSION;
     const savedPlayer = { ...saved.player };
     if (needsMapMigration || !isWalkable(savedPlayer.x, savedPlayer.y, savedPlayer.radius || 19)) {
-      savedPlayer.x = ZONES[0].x;
-      savedPlayer.y = ZONES[0].y;
+      savedPlayer.x = COMMON_SPAWN.x;
+      savedPlayer.y = COMMON_SPAWN.y;
     }
     const monsters = needsMapMigration
       ? relocateSavedMonsters(saved.monsters)
@@ -295,7 +363,7 @@ function makeGame(playerName) {
       player: {
         ...savedPlayer,
         hp: savedPlayer.hp > 0 ? Math.min(savedPlayer.hp, savedPlayer.maxHp || 200) : (savedPlayer.maxHp || 200),
-        ...(savedPlayer.hp > 0 ? {} : { x: ZONES[0].x, y: ZONES[0].y }),
+        ...(savedPlayer.hp > 0 ? {} : { x: COMMON_SPAWN.x, y: COMMON_SPAWN.y }),
         hitFlash: 0, swing: 0,
         lastDamager: savedPlayer.lastDamager || 'Unknown',
         swingDuration: savedPlayer.swingDuration || .23
@@ -311,7 +379,8 @@ function makeGame(playerName) {
       dead: false,
       corpses: [],
       zoneIndex: 0,
-      spawnTimers: Array.isArray(saved.spawnTimers) && !needsMapMigration ? saved.spawnTimers : RARITIES.slice(0, 6).map(rarity => rarity.spawn),
+      spawnTimers: Array.isArray(saved.spawnTimers) && !needsMapMigration ? saved.spawnTimers : ZONE_SPAWN_INTERVALS.slice(),
+      superMythicRespawnTimer: Number.isFinite(saved.superMythicRespawnTimer) ? saved.superMythicRespawnTimer : 90,
       specialTimers: saved.specialTimers || { 6: 75, 7: 110, 8: 150, 9: 210 },
       lastZone: 0,
       lastSaveAt: 0
@@ -324,7 +393,7 @@ function makeGame(playerName) {
 
   const fresh = {
     player: {
-      x: ZONES[0].x, y: ZONES[0].y, radius: 19, hp: 200, maxHp: 200,
+      x: COMMON_SPAWN.x, y: COMMON_SPAWN.y, radius: 19, hp: 200, maxHp: 200,
       level: 1, xp: 0, nextXp: 25, speed: 220, damage: 0,
       facing: 0, attackCooldown: 0, swing: 0, swingDuration: .23, hitFlash: 0, invulnerable: 1.5,
       lastDamager: 'Unknown'
@@ -332,7 +401,8 @@ function makeGame(playerName) {
     monsters: [], particles: [], damageNumbers: [], name: playerName,
     elapsed: 0, kills: 0, killCounts: {}, inventory: [SWORDS[0]], equippedSwordId: null,
     dead: false, corpses: [], zoneIndex: 0,
-    spawnTimers: RARITIES.slice(0, 6).map(rarity => rarity.spawn),
+    spawnTimers: ZONE_SPAWN_INTERVALS.slice(),
+    superMythicRespawnTimer: 90,
     specialTimers: { 6: 75, 7: 110, 8: 150, 9: 210 },
     lastZone: 0, lastSaveAt: 0
   };
@@ -413,8 +483,8 @@ function restartAfterDeath() {
   if (!game || !game.dead) return;
   const player = game.player;
   // Every respawn returns to the original Common spawn. The world and living mobs stay untouched.
-  player.x = ZONES[0].x;
-  player.y = ZONES[0].y;
+  player.x = COMMON_SPAWN.x;
+  player.y = COMMON_SPAWN.y;
   player.hp = player.maxHp;
   player.hitFlash = 0;
   player.invulnerable = 2.2;
@@ -743,6 +813,7 @@ function disconnectOnline() {
 }
 
 function getZoneIndex(x, y) {
+  for (let i = 0; i < ZONES.length; i++) if (zoneContains(ZONES[i], x, y)) return i;
   let closest = 0;
   let best = Infinity;
   for (let i = 0; i < ZONES.length; i++) {
@@ -753,11 +824,11 @@ function getZoneIndex(x, y) {
   return closest;
 }
 
-function makeMonster(tierIndex, x, y, isBoss = false) {
+function makeMonster(tierIndex, x, y, isBoss = false, zoneIndex = tierIndex) {
   const rarity = RARITIES[tierIndex];
   if (!rarity || !rarity.hp) return null;
   return {
-    tierIndex, rarity: rarity.name, name: `${rarity.name} ${rarity.kind}`,
+    tierIndex, zoneIndex, rarity: rarity.name, name: `${rarity.name} ${rarity.kind}`,
     kind: rarity.kind, color: rarity.color,
     hp: rarity.hp, maxHp: rarity.hp, speed: rarity.speed,
     damage: rarity.damage, xp: rarity.xp, radius: rarity.size,
@@ -765,60 +836,82 @@ function makeMonster(tierIndex, x, y, isBoss = false) {
     wanderTimer: .3 + Math.random() * 1.5,
     attackCooldown: .5 + Math.random() * .6,
     hitFlash: 0, wobble: Math.random() * Math.PI * 2,
-    aggroRange: isBoss ? 260 : 125 + tierIndex * 9,
+    aggroRange: isBoss ? 310 : 145 + tierIndex * 11,
     isBoss, vx: 0, vy: 0
   };
 }
 
-function findZoneSpawnPoint(tierIndex, existing = [], player = null, isBoss = false) {
-  const zone = ZONES[tierIndex];
-  const radius = RARITIES[tierIndex].size;
-  const safeRadius = Math.max(0, Math.min(zone.radius * .9 - radius - 24, zone.radius * .82 - radius - 18));
-  for (let attempt = 0; attempt < 180; attempt++) {
-    const angle = Math.random() * Math.PI * 2;
-    const available = Math.max(0, safeRadius - 35);
-    const distance = isBoss
-      ? Math.min(safeRadius, 45 + Math.random() * Math.min(180, available))
-      : Math.min(safeRadius, 35 + Math.random() * Math.max(0, available));
-    const x = zone.x + Math.cos(angle) * distance;
-    const y = zone.y + Math.sin(angle) * distance * .72;
+function findZoneSpawnPoint(zoneIndex, tierIndex, existing = [], player = null, isBoss = false) {
+  const zone = ZONES[zoneIndex];
+  for (let attempt = 0; attempt < 700; attempt++) {
+    const provisionalRadius = tierIndex == null ? 64 : RARITIES[tierIndex].size;
+    const x = zone.left + provisionalRadius + 100 + Math.random() * Math.max(1, zone.width - 2 * (provisionalRadius + 100));
+    const y = zone.top + provisionalRadius + 100 + Math.random() * Math.max(1, zone.height - 2 * (provisionalRadius + 100));
+    const selectedTier = tierIndex == null ? chooseTierForZone(zoneIndex, x, y) : tierIndex;
+    if (selectedTier == null) continue;
+    const radius = RARITIES[selectedTier].size;
+    // Legendary can appear only in the entry band of Mythic biome; the rest is Mythic-only.
+    if (zoneIndex === 5 && selectedTier === 4 && y >= zone.top + 650) continue;
     if (!isWalkable(x, y, radius)) continue;
-    if (player && Math.hypot(x - player.x, y - player.y) < player.radius + radius + (isBoss ? 190 : 65)) continue;
-    if (existing.some(monster => Math.hypot(x - monster.x, y - monster.y) < radius + monster.radius + 24)) continue;
-    return { x, y };
+    if (player && Math.hypot(x - player.x, y - player.y) < player.radius + radius + (isBoss ? 260 : 90)) continue;
+    if (existing.some(monster => Math.hypot(x - monster.x, y - monster.y) < radius + monster.radius + 42)) continue;
+    return { x, y, tierIndex: selectedTier };
   }
   return null;
 }
 
-function findLocalSpawn(tierIndex, isBoss = false) {
-  return findZoneSpawnPoint(tierIndex, game ? game.monsters : [], game ? game.player : null, isBoss);
+function addLocalMonster(zoneIndex, initial = false, forcedTier = null) {
+  const MAX_MONSTERS = 220;
+  const MAX_PER_ZONE = 34;
+  if (!game || game.monsters.length >= MAX_MONSTERS) return null;
+  if (game.monsters.filter(monster => monster.zoneIndex === zoneIndex).length >= MAX_PER_ZONE) return null;
+  const zone = ZONES[zoneIndex];
+  for (let attempt = 0; attempt < 45; attempt++) {
+    const point = findZoneSpawnPoint(zoneIndex, forcedTier, game.monsters, game.player, false);
+    if (!point) continue;
+    const tierIndex = point.tierIndex;
+    if (tierIndex == null || RARITIES[tierIndex].boss) continue;
+    const monster = makeMonster(tierIndex, point.x, point.y, false, zoneIndex);
+    if (monster) { game.monsters.push(monster); return monster; }
+  }
+  return null;
 }
 
-function addLocalMonster(tierIndex, initial = false) {
-  const MAX_MONSTERS = 120;
-  const MAX_PER_ZONE = 18;
-  if (!game || game.monsters.length >= MAX_MONSTERS) return;
-  const rarity = RARITIES[tierIndex];
-  if (!rarity || rarity.boss) return;
-  const amount = initial ? (tierIndex === 0 ? 3 : tierIndex <= 3 ? 2 : 1) : (Math.random() < .18 ? 2 : 1);
-  for (let i = 0; i < amount; i++) {
-    if (game.monsters.length >= MAX_MONSTERS || game.monsters.filter(monster => monster.tierIndex === tierIndex).length >= MAX_PER_ZONE) break;
-    const point = findLocalSpawn(tierIndex);
-    if (!point) break;
-    const monster = makeMonster(tierIndex, point.x, point.y);
-    if (monster) game.monsters.push(monster);
+function spawnMythicEscort(superBoss) {
+  if (!game || !superBoss) return null;
+  const zone = ZONES[7];
+  const radius = RARITIES[5].size;
+  for (let attempt = 0; attempt < 260; attempt++) {
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 350 + Math.random() * 330;
+    const x = superBoss.x + Math.cos(angle) * distance;
+    const y = superBoss.y + Math.sin(angle) * distance;
+    if (!zoneContains(zone, x, y) || !isWalkable(x, y, radius)) continue;
+    if (game.monsters.some(monster => Math.hypot(x - monster.x, y - monster.y) < radius + monster.radius + 38)) continue;
+    const mythic = makeMonster(5, x, y, false, 7);
+    if (mythic) { game.monsters.push(mythic); return mythic; }
   }
+  return null;
+}
+
+function spawnSuperMythics() {
+  if (!game) return;
+  const superBoss = game.monsters.find(monster => monster.tierIndex === 7 && monster.isBoss);
+  if (!superBoss) return;
+  for (let i = 0; i < 5; i++) spawnMythicEscort(superBoss);
+  game.superMythicRespawnTimer = 90;
 }
 
 function spawnBoss(tierIndex) {
   if (!game) return;
   const rarity = RARITIES[tierIndex];
   if (game.monsters.some(monster => monster.tierIndex === tierIndex && monster.isBoss)) return;
-  const point = findLocalSpawn(tierIndex, true);
+  const point = findZoneSpawnPoint(tierIndex, tierIndex, game.monsters, game.player, true);
   if (!point) return;
-  const boss = makeMonster(tierIndex, point.x, point.y, true);
+  const boss = makeMonster(tierIndex, point.x, point.y, true, tierIndex);
   if (!boss) return;
   game.monsters.push(boss);
+  if (tierIndex === 7) spawnSuperMythics();
   const announcement = `${rarity.name.toUpperCase()} ${rarity.kind.toUpperCase()} HAS SPAWNED!`;
   addChat(announcement, 'boss');
 }
@@ -842,27 +935,27 @@ function attack() {
     const target = screenToWorld(pointer.x, pointer.y);
     player.facing = Math.atan2(target.y - player.y, target.x - player.x);
   }
-  let targetMonster = null;
-  let bestDistance = Infinity;
+
+  // A sword swing is an arc, not a single-target lock: every monster in the arc is hit.
+  const attackArc = 1.42;
+  const damage = equippedSword.damage + Math.max(0, player.level - 1) * 2;
+  let hitCount = 0;
   for (const monster of game.monsters) {
     const dx = monster.x - player.x;
     const dy = monster.y - player.y;
     const distance = Math.hypot(dx, dy);
-    if (distance > 88 + monster.radius) continue;
+    const range = 108 + Math.min(monster.radius * .30, 84);
+    if (distance > range + monster.radius) continue;
     const angle = Math.atan2(dy, dx);
     const diff = Math.atan2(Math.sin(angle - player.facing), Math.cos(angle - player.facing));
-    if (Math.abs(diff) < 1.12 && distance < bestDistance) {
-      targetMonster = monster;
-      bestDistance = distance;
-    }
+    if (Math.abs(diff) > attackArc) continue;
+    monster.hp = Math.max(0, monster.hp - damage);
+    monster.hitFlash = .16;
+    addDamageNumber(monster.x, monster.y - monster.radius - 8, damage, '#ffe79a', monster.isBoss);
+    burst(monster.x, monster.y, monster.color, 7);
+    hitCount++;
   }
-  if (targetMonster) {
-    const damage = equippedSword.damage + Math.max(0, player.level - 1) * 2;
-    targetMonster.hp = Math.max(0, targetMonster.hp - damage);
-    targetMonster.hitFlash = .16;
-    addDamageNumber(targetMonster.x, targetMonster.y - targetMonster.radius - 8, damage, '#ffe79a', targetMonster.isBoss);
-    burst(targetMonster.x, targetMonster.y, targetMonster.color, 7);
-  } else {
+  if (!hitCount) {
     const endX = player.x + Math.cos(player.facing) * 66;
     const endY = player.y + Math.sin(player.facing) * 66;
     burst(endX, endY, '#e9f4dc', 3);
@@ -892,13 +985,10 @@ function gainXp(amount) {
 }
 
 function chooseWanderPoint(monster) {
-  const zone = ZONES[monster.tierIndex];
-  const maxDistance = Math.max(0, Math.min(125, zone.radius * .72 - monster.radius - 18));
-  for (let i = 0; i < 30; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const distance = 25 + Math.random() * maxDistance;
-    const x = monster.homeX + Math.cos(angle) * distance;
-    const y = monster.homeY + Math.sin(angle) * distance * .72;
+  const zone = ZONES[monster.zoneIndex ?? getZoneIndex(monster.x, monster.y)];
+  for (let i = 0; i < 90; i++) {
+    const x = zone.left + monster.radius + 80 + Math.random() * (zone.width - 2 * (monster.radius + 80));
+    const y = zone.top + monster.radius + 80 + Math.random() * (zone.height - 2 * (monster.radius + 80));
     if (isWalkable(x, y, monster.radius)) return { x, y };
   }
   return { x: monster.homeX, y: monster.homeY };
@@ -909,47 +999,39 @@ function keepInsideWorld(entity) {
   entity.y = Math.max(WORLD.top + entity.radius, Math.min(WORLD.bottom - entity.radius, entity.y));
 }
 
-function pointToSegmentDistance(x, y, x1, y1, x2, y2) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const lengthSquared = dx * dx + dy * dy || 1;
-  const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / lengthSquared));
-  return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+function circleOverlapsRect(x, y, radius, wall) {
+  const closestX = Math.max(wall.x, Math.min(wall.x + wall.width, x));
+  const closestY = Math.max(wall.y, Math.min(wall.y + wall.height, y));
+  const dx = x - closestX;
+  const dy = y - closestY;
+  return dx * dx + dy * dy < (radius + 1) * (radius + 1);
 }
 
 function isWalkable(x, y, radius = 0) {
   if (x < WORLD.left + radius || x > WORLD.right - radius || y < WORLD.top + radius || y > WORLD.bottom - radius) return false;
-  for (const zone of ZONES) {
-    const rx = zone.radius * 1.08 - radius - 5;
-    const ry = zone.radius * .88 - radius - 5;
-    if (rx <= 0 || ry <= 0) continue;
-    const dx = (x - zone.x) / rx;
-    const dy = (y - zone.y) / ry;
-    if (dx * dx + dy * dy <= 1) return true;
+  // The 10 rectangular biomes touch edge-to-edge; the only solid obstacles are the drawn maze walls.
+  for (const wall of MAZE_WALLS) {
+    if (circleOverlapsRect(x, y, radius, wall)) return false;
   }
-  const clearance = MAP_PATH_HALF_WIDTH - radius - 6;
-  if (clearance <= 0) return false;
-  for (const route of MAP_ROUTES) {
-    for (let i = 1; i < route.points.length; i++) {
-      const [x1, y1] = route.points[i - 1];
-      const [x2, y2] = route.points[i];
-      if (pointToSegmentDistance(x, y, x1, y1, x2, y2) <= clearance) return true;
-    }
-  }
-  return false;
+  return true;
 }
 
 function movePlayerWithWallSlide(dx, dy) {
   const player = game.player;
-  const nextX = player.x + dx;
-  const nextY = player.y + dy;
-  if (isWalkable(nextX, nextY, player.radius)) {
-    player.x = nextX;
-    player.y = nextY;
-  } else {
-    // Resolve the axes independently, preserving movement along the wall instead of locking.
-    if (isWalkable(nextX, player.y, player.radius)) player.x = nextX;
-    if (isWalkable(player.x, nextY, player.radius)) player.y = nextY;
+  // Substeps prevent tunnelling through thick maze walls at frame boundaries.
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 7));
+  const stepX = dx / steps;
+  const stepY = dy / steps;
+  for (let i = 0; i < steps; i++) {
+    const nextX = player.x + stepX;
+    const nextY = player.y + stepY;
+    if (isWalkable(nextX, nextY, player.radius)) {
+      player.x = nextX;
+      player.y = nextY;
+    } else {
+      if (isWalkable(nextX, player.y, player.radius)) player.x = nextX;
+      if (isWalkable(player.x, nextY, player.radius)) player.y = nextY;
+    }
   }
   keepInsideWorld(player);
 }
@@ -1013,21 +1095,39 @@ function update(dt) {
   game.zoneIndex = getZoneIndex(player.x, player.y);
   game.lastZone = game.zoneIndex;
 
-  // Every rarity chamber has its own clock. Monsters keep spawning even while rooms are off-screen.
-  for (let tierIndex = 0; tierIndex < 6; tierIndex++) {
-    game.spawnTimers[tierIndex] -= dt;
-    if (game.spawnTimers[tierIndex] <= 0) {
-      addLocalMonster(tierIndex);
-      game.spawnTimers[tierIndex] = RARITIES[tierIndex].spawn;
+  // Each huge biome keeps its own spawn clock; this continues even while off-screen.
+  for (let zoneIndex = 0; zoneIndex <= 6; zoneIndex++) {
+    game.spawnTimers[zoneIndex] = (game.spawnTimers[zoneIndex] ?? ZONE_SPAWN_INTERVALS[zoneIndex]) - dt;
+    if (game.spawnTimers[zoneIndex] <= 0) {
+      addLocalMonster(zoneIndex);
+      game.spawnTimers[zoneIndex] = ZONE_SPAWN_INTERVALS[zoneIndex] * (.78 + Math.random() * .42);
     }
   }
 
-  // Special monsters have global timers and appear in their own connected chambers.
+  // Timed Ultra, Super, Unique and Eternal spawns. They do not appear as minimap markers.
   for (let tierIndex = 6; tierIndex <= 9; tierIndex++) {
     game.specialTimers[tierIndex] -= dt;
     if (game.specialTimers[tierIndex] <= 0) {
-      spawnBoss(tierIndex);
-      game.specialTimers[tierIndex] = RARITIES[tierIndex].interval;
+      const alreadyAlive = game.monsters.some(monster => monster.tierIndex === tierIndex && monster.isBoss);
+      if (!alreadyAlive) spawnBoss(tierIndex);
+      game.specialTimers[tierIndex] = alreadyAlive ? 4 : RARITIES[tierIndex].interval;
+    }
+  }
+
+  // A living Super maintains five Mythic escorts. After an escort dies, another appears slowly.
+  // Once the Super is defeated, no more Mythic escorts are replenished.
+  const superAlive = game.monsters.some(monster => monster.tierIndex === 7 && monster.isBoss);
+  if (superAlive) {
+    const mythicEscorts = game.monsters.filter(monster => monster.tierIndex === 5 && monster.zoneIndex === 7).length;
+    if (mythicEscorts < 5) {
+      game.superMythicRespawnTimer = (game.superMythicRespawnTimer ?? 90) - dt;
+      if (game.superMythicRespawnTimer <= 0) {
+        const livingSuper = game.monsters.find(monster => monster.tierIndex === 7 && monster.isBoss);
+        const escort = spawnMythicEscort(livingSuper);
+        game.superMythicRespawnTimer = escort ? 90 : 12;
+      }
+    } else {
+      game.superMythicRespawnTimer = 90;
     }
   }
 
@@ -1174,74 +1274,50 @@ function worldToScreen(x, y, cameraX, cameraY) {
   return { x: window.innerWidth / 2 + x - cameraX, y: window.innerHeight / 2 + y - cameraY };
 }
 
-function drawMapRoute(route, cameraX, cameraY) {
-  const pts = route.points.map(([x, y]) => worldToScreen(x, y, cameraX, cameraY));
+function drawBiome(zone, index, cameraX, cameraY) {
+  const point = worldToScreen(zone.left, zone.top, cameraX, cameraY);
+  const right = point.x + zone.width;
+  const bottom = point.y + zone.height;
+  if (right < -80 || point.x > window.innerWidth + 80 || bottom < -80 || point.y > window.innerHeight + 80) return;
   ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  pts.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
-  ctx.strokeStyle = '#17261c';
-  ctx.lineWidth = 190;
-  ctx.stroke();
-  ctx.strokeStyle = '#294532';
-  ctx.lineWidth = 164;
-  ctx.stroke();
-  ctx.globalAlpha = .24;
-  ctx.strokeStyle = ZONES[route.tier].color;
-  ctx.lineWidth = 140;
-  ctx.stroke();
-  ctx.globalAlpha = .22;
-  ctx.strokeStyle = '#e6f4d7';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([7, 18]);
-  ctx.stroke();
+  ctx.globalAlpha = .9;
+  ctx.fillStyle = zone.ground;
+  ctx.fillRect(point.x, point.y, zone.width, zone.height);
+  ctx.globalAlpha = .20;
+  ctx.fillStyle = zone.color;
+  ctx.fillRect(point.x, point.y, zone.width, zone.height);
+  // No enclosing chamber outlines: biome floors flow into one another and
+  // the solid winding maze walls define the walkable labyrinth instead.
+  ctx.globalAlpha = .9;
+  ctx.textAlign = 'center';
+  ctx.font = '900 22px Inter, sans-serif';
+  ctx.fillStyle = 'rgba(245,250,240,.66)';
+  ctx.shadowColor = '#0b150e';
+  ctx.shadowBlur = 8;
+  ctx.fillText(zone.name.toUpperCase(), point.x + zone.width / 2, point.y + 74);
+  ctx.font = '800 9px Inter, sans-serif';
+  ctx.fillStyle = zone.color;
+  ctx.fillText(index === 0 ? 'COMMON STARTING BIOME' : `${zone.name.toUpperCase()} BIOME`, point.x + zone.width / 2, point.y + 94);
   ctx.restore();
 }
 
-function drawZoneChamber(zone, index, cameraX, cameraY) {
-  const point = worldToScreen(zone.x, zone.y, cameraX, cameraY);
-  const visible = point.x > -zone.radius - 100 && point.x < window.innerWidth + zone.radius + 100 && point.y > -zone.radius - 100 && point.y < window.innerHeight + zone.radius + 100;
-  if (!visible) return;
-  ctx.save();
-  ctx.translate(point.x, point.y);
-  ctx.fillStyle = zone.ground;
-  ctx.globalAlpha = .94;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = '#17261c';
-  ctx.lineWidth = 17;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = zone.color;
-  ctx.globalAlpha = .43;
-  ctx.lineWidth = 4;
-  ctx.setLineDash([8, 12]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.globalAlpha = .16;
-  ctx.fillStyle = '#f1ffe7';
-  for (let i = 0; i < 14; i++) {
-    const angle = (Math.PI * 2 * i) / 14 + index * .4;
-    const r = zone.radius * (.42 + (i % 3) * .1);
-    ctx.beginPath();
-    ctx.arc(Math.cos(angle) * r, Math.sin(angle) * r * .78, 2.5 + (i % 2), 0, Math.PI * 2);
-    ctx.fill();
+function drawMazeWalls(cameraX, cameraY) {
+  for (const wall of MAZE_WALLS) {
+    const point = worldToScreen(wall.x, wall.y, cameraX, cameraY);
+    if (point.x + wall.width < -50 || point.x > window.innerWidth + 50 || point.y + wall.height < -50 || point.y > window.innerHeight + 50) continue;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.38)';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#15251a';
+    ctx.fillRect(point.x, point.y, wall.width, wall.height);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#294532';
+    ctx.fillRect(point.x + 5, point.y + 5, Math.max(1, wall.width - 10), Math.max(1, wall.height - 10));
+    ctx.fillStyle = 'rgba(205,232,173,.10)';
+    if (wall.width < wall.height) ctx.fillRect(point.x + 8, point.y + 8, 4, Math.max(1, wall.height - 16));
+    else ctx.fillRect(point.x + 8, point.y + 8, Math.max(1, wall.width - 16), 4);
+    ctx.restore();
   }
-  ctx.globalAlpha = .88;
-  ctx.textAlign = 'center';
-  ctx.font = '900 14px Inter, sans-serif';
-  ctx.fillStyle = '#f1f8ed';
-  ctx.shadowColor = '#101a12';
-  ctx.shadowBlur = 6;
-  ctx.fillText(zone.name.toUpperCase(), 0, -zone.radius * .53);
-  ctx.font = '800 8px Inter, sans-serif';
-  ctx.fillStyle = zone.color;
-  ctx.fillText(index === 0 ? 'SPAWN AREA' : 'GARDEN AREA', 0, -zone.radius * .53 + 14);
-  ctx.restore();
 }
 
 function drawGarden(cameraX, cameraY) {
@@ -1249,7 +1325,6 @@ function drawGarden(cameraX, cameraY) {
   const height = window.innerHeight;
   ctx.fillStyle = '#101a14';
   ctx.fillRect(0, 0, width, height);
-
   const topLeft = worldToScreen(WORLD.left, WORLD.top, cameraX, cameraY);
   ctx.save();
   ctx.fillStyle = '#1d3425';
@@ -1257,17 +1332,12 @@ function drawGarden(cameraX, cameraY) {
   ctx.strokeStyle = '#0b140e';
   ctx.lineWidth = 28;
   ctx.strokeRect(topLeft.x, topLeft.y, WORLD_WIDTH, WORLD_HEIGHT);
-  ctx.strokeStyle = 'rgba(204,233,183,.12)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(topLeft.x + 14, topLeft.y + 14, WORLD_WIDTH - 28, WORLD_HEIGHT - 28);
   ctx.restore();
-
+  for (let i = 0; i < ZONES.length; i++) drawBiome(ZONES[i], i, cameraX, cameraY);
   drawWorldGrass(cameraX, cameraY, width, height);
-  // Draw the paths first, then the biome chambers above them so the spawn rooms stay clear.
-  for (const route of MAP_ROUTES) drawMapRoute(route, cameraX, cameraY);
-  for (let i = 0; i < ZONES.length; i++) drawZoneChamber(ZONES[i], i, cameraX, cameraY);
+  // Maze walls are drawn after the biome floor and are physically solid in isWalkable().
+  drawMazeWalls(cameraX, cameraY);
 }
-
 
 
 // LOCKED v0.5.0 monster art. Keep this renderer unchanged unless explicitly requested.
@@ -1584,48 +1654,35 @@ function drawMinimap() {
   const width = minimap.width;
   const height = minimap.height;
   miniCtx.clearRect(0, 0, width, height);
-  miniCtx.fillStyle = 'rgba(10,22,13,.96)';
+  miniCtx.fillStyle = 'rgba(10,22,13,.98)';
   miniCtx.fillRect(0, 0, width, height);
-  const pad = 9;
+  const pad = 7;
   const mapW = width - pad * 2;
   const mapH = height - pad * 2;
-  const mapX = (x) => pad + ((x - WORLD.left) / WORLD_WIDTH) * mapW;
-  const mapY = (y) => pad + ((y - WORLD.top) / WORLD_HEIGHT) * mapH;
-  miniCtx.fillStyle = '#203a29';
-  miniCtx.fillRect(pad, pad, mapW, mapH);
-  miniCtx.lineCap = 'round';
-  miniCtx.lineJoin = 'round';
-  for (const route of MAP_ROUTES) {
-    miniCtx.beginPath();
-    route.points.forEach(([x, y], index) => index ? miniCtx.lineTo(mapX(x), mapY(y)) : miniCtx.moveTo(mapX(x), mapY(y)));
-    miniCtx.strokeStyle = '#18291d';
-    miniCtx.lineWidth = 8;
-    miniCtx.stroke();
-    miniCtx.strokeStyle = ZONES[route.tier].color;
-    miniCtx.globalAlpha = .78;
-    miniCtx.lineWidth = 5;
-    miniCtx.stroke();
+  const mapX = x => pad + ((x - WORLD.left) / WORLD_WIDTH) * mapW;
+  const mapY = y => pad + ((y - WORLD.top) / WORLD_HEIGHT) * mapH;
+  for (const zone of ZONES) {
+    miniCtx.globalAlpha = .74;
+    miniCtx.fillStyle = zone.color;
+    miniCtx.fillRect(mapX(zone.left), mapY(zone.top), zone.width / WORLD_WIDTH * mapW, zone.height / WORLD_HEIGHT * mapH);
   }
   miniCtx.globalAlpha = 1;
-  for (let i = 0; i < ZONES.length; i++) {
-    const zone = ZONES[i];
-    miniCtx.fillStyle = zone.color;
-    miniCtx.beginPath();
-    miniCtx.arc(mapX(zone.x), mapY(zone.y), i >= 7 ? 5 : 4, 0, Math.PI * 2);
-    miniCtx.fill();
+  miniCtx.fillStyle = '#15251a';
+  for (const wall of MAZE_WALLS) {
+    miniCtx.fillRect(mapX(wall.x), mapY(wall.y), Math.max(1, wall.width / WORLD_WIDTH * mapW), Math.max(1, wall.height / WORLD_HEIGHT * mapH));
   }
+  // Only the player is shown; bosses and other mobs are deliberately hidden from the minimap.
   miniCtx.fillStyle = '#fff';
   miniCtx.beginPath();
-  miniCtx.arc(mapX(game.player.x), mapY(game.player.y), 4, 0, Math.PI * 2);
+  miniCtx.arc(mapX(game.player.x), mapY(game.player.y), 3.7, 0, Math.PI * 2);
   miniCtx.fill();
   miniCtx.strokeStyle = '#15271b';
-  miniCtx.lineWidth = 1.4;
+  miniCtx.lineWidth = 1.2;
   miniCtx.stroke();
-  miniCtx.strokeStyle = 'rgba(230,243,221,.5)';
+  miniCtx.strokeStyle = 'rgba(230,243,221,.58)';
   miniCtx.lineWidth = 1;
   miniCtx.strokeRect(pad, pad, mapW, mapH);
 }
-
 
 
 function draw() {
@@ -1657,20 +1714,27 @@ function updateHud(force = false) {
   chatOnlineCount.textContent = networkReady ? `${remotePlayers.size + 1} ONLINE` : 'LOCAL';
 }
 
-const canvasUi = { hits: [], chatFocused: false };
+const canvasUi = { hits: [], chatFocused: false, hoverKey: null, pressedKey: null, drag: null };
 
 function uiHit(id, x, y, width, height, extra = {}) {
-  canvasUi.hits.push({ id, x, y, width, height, ...extra });
+  canvasUi.hits.push({ id, x, y, width, height, key: extra.key || id, ...extra });
+}
+
+function hitCanvasUi(x, y) {
+  for (let i = canvasUi.hits.length - 1; i >= 0; i--) {
+    const hit = canvasUi.hits[i];
+    if (x >= hit.x && y >= hit.y && x <= hit.x + hit.width && y <= hit.y + hit.height) return hit;
+  }
+  return null;
 }
 
 function canvasPanel(x, y, width, height, fill = 'rgba(8,17,11,.86)', stroke = 'rgba(189,222,185,.22)', radius = 9) {
   ctx.save();
   ctx.fillStyle = fill;
-  roundedRect(ctx, x, y, width, height, radius);
-  ctx.fill();
   ctx.strokeStyle = stroke;
   ctx.lineWidth = 1;
   roundedRect(ctx, x, y, width, height, radius);
+  ctx.fill();
   ctx.stroke();
   ctx.restore();
 }
@@ -1685,9 +1749,27 @@ function canvasText(text, x, y, size = 10, color = '#edf5e9', weight = 800, alig
   ctx.restore();
 }
 
-function canvasButton(text, x, y, width, height, id, accent = false) {
-  canvasPanel(x, y, width, height, accent ? 'rgba(169,223,133,.18)' : 'rgba(8,17,11,.88)', accent ? 'rgba(169,223,133,.62)' : 'rgba(189,222,185,.24)', 7);
-  canvasText(text, x + width / 2, y + height / 2 + 4, 10, accent ? '#d7f6c7' : '#e8f2e3', 900, 'center');
+function canvasButton(text, x, y, width, height, id, accent = false, danger = false, fontSize = 10) {
+  const hover = canvasUi.hoverKey === id;
+  const pressed = canvasUi.pressedKey === id;
+  let fill = accent ? 'rgba(169,223,133,.18)' : 'rgba(8,17,11,.88)';
+  let stroke = accent ? 'rgba(169,223,133,.62)' : 'rgba(189,222,185,.24)';
+  let textColor = accent ? '#d7f6c7' : '#e8f2e3';
+  if (danger) {
+    fill = pressed ? 'rgba(135,25,32,.98)' : hover ? 'rgba(205,53,62,.96)' : 'rgba(112,29,35,.90)';
+    stroke = hover || pressed ? '#ff9a9f' : 'rgba(236,105,112,.62)';
+    textColor = '#fff4f4';
+  } else if (pressed) {
+    fill = accent ? 'rgba(123,185,92,.42)' : 'rgba(46,76,49,.98)';
+    stroke = '#c8edb5';
+    textColor = '#ffffff';
+  } else if (hover) {
+    fill = accent ? 'rgba(169,223,133,.32)' : 'rgba(42,72,45,.96)';
+    stroke = '#a9df85';
+    textColor = '#ffffff';
+  }
+  canvasPanel(x, y, width, height, fill, stroke, 7);
+  canvasText(text, x + width / 2, y + height / 2 + fontSize * .34, fontSize, textColor, danger ? 900 : 850, 'center');
   uiHit(id, x, y, width, height);
 }
 
@@ -1698,7 +1780,6 @@ function drawCanvasHud() {
   const compact = w < 700;
   canvasUi.hits = [];
 
-  // Top player status — drawn on the game canvas, not exposed as editable page text.
   const topGradient = ctx.createLinearGradient(0, 0, 0, 92);
   topGradient.addColorStop(0, 'rgba(8,17,11,.92)');
   topGradient.addColorStop(1, 'rgba(8,17,11,.38)');
@@ -1720,11 +1801,8 @@ function drawCanvasHud() {
 
   const status = networkReady ? `${remotePlayers.size + 1} ONLINE` : (onlineLabel.textContent || 'SETUP REQUIRED');
   canvasText(status, w - 66, 25, compact ? 7 : 8, networkReady ? '#a9df85' : '#aab7a5', 900, 'right');
-  canvasPanel(w - 48, 10, 36, 36, 'rgba(8,17,11,.86)', 'rgba(189,222,185,.30)', 8);
-  canvasText('×', w - 30, 35, 24, '#f0f6eb', 500, 'center');
-  uiHit('back', w - 52, 8, 42, 40);
+  canvasButton('×', w - 50, 8, 38, 38, 'back', false, true, 24);
 
-  // Chat panel: the actual keyboard input is an off-screen native input; all visible UI is Canvas.
   const chatW = compact ? Math.min(228, w - 28) : Math.min(310, Math.max(250, w * .25));
   const chatH = compact ? 120 : 134;
   const chatX = 14;
@@ -1741,13 +1819,12 @@ function drawCanvasHud() {
     lineY += 16;
   }
   const inputY = chatY + chatH - 32;
-  canvasPanel(chatX + 8, inputY, chatW - 16, 24, canvasUi.chatFocused ? 'rgba(30,53,35,.96)' : 'rgba(255,255,255,.055)', canvasUi.chatFocused ? 'rgba(169,223,133,.72)' : 'rgba(189,222,185,.16)', 5);
+  canvasPanel(chatX + 8, inputY, chatW - 44, 24, canvasUi.chatFocused ? 'rgba(30,53,35,.96)' : 'rgba(255,255,255,.055)', canvasUi.chatFocused ? 'rgba(169,223,133,.72)' : 'rgba(189,222,185,.16)', 5);
   const inputText = chatInput.value || (canvasUi.chatFocused ? '' : 'Click here to type a message...');
-  canvasText(inputText.slice(0, compact ? 29 : 43) || ' ', chatX + 15, inputY + 16, 8, chatInput.value ? '#edf5e9' : '#82967e', 500);
-  canvasText('➤', chatX + chatW - 19, inputY + 16, 11, '#b8e995', 900, 'center');
-  uiHit('chat', chatX + 5, inputY - 2, chatW - 10, 29);
+  canvasText(inputText.slice(0, compact ? 24 : 37) || ' ', chatX + 15, inputY + 16, 8, chatInput.value ? '#edf5e9' : '#82967e', 500);
+  canvasButton('➤', chatX + chatW - 32, inputY, 24, 24, 'chat-send', true, false, 12);
+  uiHit('chat', chatX + 5, inputY - 2, chatW - 54, 29);
 
-  // SWORDS and MOBS controls.
   const toggleX = 14;
   const toggleW = compact ? 118 : 136;
   const toggleH = 33;
@@ -1756,20 +1833,28 @@ function drawCanvasHud() {
   canvasButton('⚔  SWORDS  [Z]', toggleX, swordY, toggleW, toggleH, 'swords');
   canvasButton('👾  MOBS  [V]', toggleX, mobsY, toggleW, toggleH, 'mobs');
 
-  // One visible equipment slot at the bottom centre. An empty slot is simply empty.
   const slotSize = compact ? 58 : 68;
   const slotX = Math.round(w / 2 - slotSize / 2);
   const slotY = h - slotSize - 12;
   const equipped = game.inventory.find(item => item.id === game.equippedSwordId) || null;
-  const slotStroke = equipped ? equipped.color : 'rgba(190,207,185,.52)';
-  canvasPanel(slotX, slotY, slotSize, slotSize, 'rgba(9,18,12,.90)', slotStroke, 10);
+  const isSlotHover = canvasUi.hoverKey === 'weapon-slot' || (canvasUi.drag && canvasUi.drag.moved);
+  const slotStroke = canvasUi.pressedKey === 'weapon-slot' ? '#ffffff' : (isSlotHover ? '#a9df85' : (equipped ? equipped.color : 'rgba(190,207,185,.52)'));
+  canvasPanel(slotX, slotY, slotSize, slotSize, isSlotHover ? 'rgba(33,66,39,.97)' : 'rgba(9,18,12,.90)', slotStroke, 10);
   if (equipped) {
     ctx.save(); ctx.translate(slotX + slotSize / 2, slotY + slotSize / 2); drawSwordIconOn(ctx, slotSize * .56, equipped.color || '#c99b60'); ctx.restore();
   }
   canvasText('1', slotX + 7, slotY + 12, 8, '#8da18a', 900);
   uiHit('weapon-slot', slotX, slotY, slotSize, slotSize);
 
-  // Mini-map (including biome rooms) is painted into the main Canvas. Boss positions are intentionally omitted.
+  // Touch movement controls are also Canvas controls, never DOM buttons.
+  if (compact) {
+    const bx = w - 126, by = h - 126, d = 34, gap = 4;
+    canvasButton('▲', bx + d + gap, by, d, d, 'move-up', false, false, 12);
+    canvasButton('◀', bx, by + d + gap, d, d, 'move-left', false, false, 12);
+    canvasButton('▼', bx + d + gap, by + d + gap, d, d, 'move-down', false, false, 12);
+    canvasButton('▶', bx + (d + gap) * 2, by + d + gap, d, d, 'move-right', false, false, 12);
+  }
+
   drawMinimap();
   const mapSize = compact ? 104 : 132;
   const mapFrame = mapSize + 12;
@@ -1779,9 +1864,17 @@ function drawCanvasHud() {
   ctx.drawImage(minimap, mapX + 6, mapY + 6, mapSize, mapSize);
   canvasText('WORLD MAP', mapX + mapFrame / 2, mapY + mapSize + 15, 7, '#b3c8aa', 900, 'center');
 
-  // Inventory overlays.
   if (!swordsPanel.hidden) drawCanvasInventoryPanel('swords', w, h, compact);
   if (!mobsPanel.hidden) drawCanvasInventoryPanel('mobs', w, h, compact);
+
+  if (canvasUi.drag) {
+    const sword = game.inventory.find(item => item.id === canvasUi.drag.swordId);
+    if (sword) {
+      ctx.save(); ctx.globalAlpha = .9; ctx.shadowColor = sword.color; ctx.shadowBlur = 16;
+      ctx.translate(pointer.x, pointer.y); drawSwordIconOn(ctx, 52, sword.color || '#c99b60'); ctx.restore();
+      canvasText('DROP IN SLOT', pointer.x, pointer.y + 38, 8, '#e9f7db', 900, 'center');
+    }
+  }
 
   if (game.dead) drawCanvasDeathScreen(w, h);
   if (isReturningToMenu) drawCanvasLoading(w, h);
@@ -1789,49 +1882,56 @@ function drawCanvasHud() {
 
 function drawCanvasInventoryPanel(type, w, h, compact) {
   const isSwords = type === 'swords';
-  const width = Math.min(compact ? 238 : 278, w - 28);
-  const height = isSwords ? 190 : 230;
+  const width = Math.min(w - 28, compact ? 330 : 390);
   const x = 14;
-  const y = Math.max(94, h - (isSwords ? 292 : 332));
-  canvasPanel(x, y, width, height, 'rgba(8,17,11,.96)', 'rgba(189,222,185,.30)', 9);
-  canvasText(isSwords ? '⚔  SWORDS' : '👾  MOBS', x + 12, y + 20, 10, '#f0f6eb', 900);
-  canvasText(isSwords ? 'INVENTORY' : 'DISCOVERIES', x + width - 34, y + 20, 7, '#8fa38b', 800, 'right');
-  canvasText('×', x + width - 14, y + 20, 17, '#cbd8c6', 600, 'center');
-  uiHit(`${type}-close`, x + width - 30, y + 4, 24, 24);
+  const height = isSwords ? 164 : 222;
+  const y = Math.max(96, h - (isSwords ? 264 : 322));
+  canvasPanel(x, y, width, height, 'rgba(8,17,11,.97)', 'rgba(189,222,185,.36)', 10);
+  canvasText(isSwords ? '⚔  SWORDS' : '👾  MOBS', x + 14, y + 23, 11, '#f0f6eb', 900);
+  canvasText(isSwords ? 'DRAG A SWORD TO SLOT 1' : 'DISCOVERED CREATURES', x + width - 42, y + 22, 7, '#8fa38b', 800, 'right');
+  uiHit('panel-block', x + 2, y + 30, width - 4, height - 32, { key: `${type}-panel` });
+  canvasButton('×', x + width - 32, y + 5, 24, 24, `${type}-close`, false, true, 16);
 
   if (isSwords) {
     const available = game.inventory.filter(item => item.id !== game.equippedSwordId);
     if (!available.length) {
-      canvasText(game.equippedSwordId ? 'Your sword is equipped in the slot.' : 'No swords in your inventory.', x + 12, y + 68, 9, '#9bac96', 600);
+      canvasText(game.equippedSwordId ? 'Your sword is equipped in the bottom slot.' : 'No swords in your inventory.', x + 14, y + 86, 9, '#9bac96', 600);
       return;
     }
-    const cols = 3;
-    const cellW = 78, cellH = 104;
-    available.slice(0, 6).forEach((sword, index) => {
+    const cols = 4;
+    const gap = 8;
+    const cellW = Math.floor((width - 28 - gap * (cols - 1)) / cols);
+    const cellH = 112;
+    available.slice(0, 8).forEach((sword, index) => {
       const col = index % cols, row = Math.floor(index / cols);
-      const cx = x + 10 + col * (cellW + 4);
-      const cy = y + 34 + row * 104;
-      canvasPanel(cx, cy, cellW, cellH - 6, 'rgba(255,255,255,.045)', sword.color || '#a7aaa3', 7);
-      ctx.save(); ctx.translate(cx + cellW / 2, cy + 40); drawSwordIconOn(ctx, 48, sword.color || '#c99b60'); ctx.restore();
-      canvasText(sword.name.slice(0, 12), cx + cellW / 2, cy + 76, 8, '#edf5e9', 800, 'center');
-      canvasText(`${sword.rarity} · ${sword.damage}`, cx + cellW / 2, cy + 89, 7, sword.color || '#c99b60', 800, 'center');
-      uiHit('sword-item', cx, cy, cellW, cellH - 6, { index });
+      const cx = x + 14 + col * (cellW + gap);
+      const cy = y + 40 + row * cellH;
+      const hovered = canvasUi.hoverKey === sword.id;
+      canvasPanel(cx, cy, cellW, 104, hovered ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.045)', sword.color || '#a7aaa3', 8);
+      ctx.save(); ctx.translate(cx + cellW / 2, cy + 43); drawSwordIconOn(ctx, Math.min(52, cellW * .68), sword.color || '#c99b60'); ctx.restore();
+      canvasText(sword.name.slice(0, 14), cx + cellW / 2, cy + 82, 8, '#edf5e9', 800, 'center');
+      canvasText(`${sword.rarity} · ${sword.damage}`, cx + cellW / 2, cy + 94, 7, sword.color || '#c99b60', 800, 'center');
+      uiHit('sword-item', cx, cy, cellW, 104, { swordId: sword.id, key: sword.id });
     });
     return;
   }
 
-  const cellW = (width - 22) / 5;
-  const cellH = 83;
+  const cols = 5;
+  const gap = 5;
+  const cellW = (width - 24 - gap * (cols - 1)) / cols;
+  const cellH = 84;
   RARITIES.forEach((rarity, index) => {
-    const col = index % 5, row = Math.floor(index / 5);
-    const cx = x + 8 + col * cellW;
-    const cy = y + 34 + row * cellH;
+    const col = index % cols, row = Math.floor(index / cols);
+    const cx = x + 12 + col * (cellW + gap);
+    const cy = y + 39 + row * cellH;
     const kills = game.killCounts[index] || 0;
     const unlocked = kills > 0;
-    canvasPanel(cx + 1, cy, cellW - 4, 77, 'rgba(255,255,255,.035)', rarity.color, 5);
-    ctx.save(); ctx.translate(cx + cellW / 2 - 1, cy + 29); drawMonsterIconOn(ctx, 40, rarity.color, !unlocked); ctx.restore();
-    canvasText(unlocked ? rarity.name : 'LOCKED', cx + cellW / 2 - 1, cy + 59, 6.5, unlocked ? rarity.color : '#738071', 900, 'center');
-    canvasText(unlocked ? `${kills} KILLS` : '???', cx + cellW / 2 - 1, cy + 70, 6, '#aebba8', 700, 'center');
+    const hovered = canvasUi.hoverKey === `mob-${index}`;
+    canvasPanel(cx, cy, cellW, 78, hovered ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.035)', unlocked ? rarity.color : 'rgba(160,174,157,.22)', 6);
+    ctx.save(); ctx.translate(cx + cellW / 2, cy + 29); drawMonsterIconOn(ctx, Math.min(46, cellW * .68), rarity.color, !unlocked); ctx.restore();
+    canvasText(unlocked ? rarity.name : 'LOCKED', cx + cellW / 2, cy + 59, 7, unlocked ? rarity.color : '#738071', 900, 'center');
+    canvasText(unlocked ? `${kills} KILLS` : '???', cx + cellW / 2, cy + 70, 6.5, '#aebba8', 700, 'center');
+    uiHit('mob-item', cx, cy, cellW, 78, { key: `mob-${index}` });
   });
 }
 
@@ -1860,37 +1960,95 @@ function drawCanvasLoading(w, h) {
   ctx.strokeStyle = '#a9df85'; ctx.beginPath(); ctx.arc(w / 2, h / 2 - 28, 15, -Math.PI / 2, Math.PI * .65); ctx.stroke();
 }
 
-function handleCanvasUiClick(x, y) {
-  if (!game || isReturningToMenu) return true;
-  for (let i = canvasUi.hits.length - 1; i >= 0; i--) {
-    const hit = canvasUi.hits[i];
-    if (x < hit.x || y < hit.y || x > hit.x + hit.width || y > hit.y + hit.height) continue;
-    if (game.dead) {
-      if (hit.id === 'restart') restartAfterDeath();
-      else if (hit.id === 'death-back' || hit.id === 'back') backToMenu();
-      return true;
-    }
-    if (hit.id === 'back') { backToMenu(); return true; }
-    if (hit.id === 'chat') {
-      canvasUi.chatFocused = true;
-      chatInput.focus({ preventScroll: true });
-      return true;
-    }
-    if (hit.id === 'swords') { toggleInventory('swords'); return true; }
-    if (hit.id === 'mobs') { toggleInventory('mobs'); return true; }
-    if (hit.id === 'swords-close') { swordsPanel.hidden = true; return true; }
-    if (hit.id === 'mobs-close') { mobsPanel.hidden = true; return true; }
-    if (hit.id === 'weapon-slot') { weaponSlot.click(); return true; }
-    if (hit.id === 'sword-item') {
-      const item = inventoryGrid.children[hit.index];
-      if (item) item.click();
-      return true;
-    }
-    return true;
+function equipSwordById(swordId) {
+  if (!game) return;
+  if (!game.inventory.some(item => item.id === swordId)) return;
+  game.equippedSwordId = swordId;
+  renderInventory();
+  drawWeaponSlot();
+  persistGame();
+}
+
+function dispatchCanvasUiAction(hit) {
+  if (!hit || !game) return;
+  if (game.dead) {
+    if (hit.id === 'restart') restartAfterDeath();
+    else if (hit.id === 'death-back' || hit.id === 'back') backToMenu();
+    return;
   }
-  if (game.dead) return true;
-  if (canvasUi.chatFocused) { chatInput.blur(); canvasUi.chatFocused = false; }
-  return false;
+  if (hit.id === 'back') { backToMenu(); return; }
+  if (hit.id === 'chat') {
+    canvasUi.chatFocused = true;
+    chatInput.focus({ preventScroll: true });
+    return;
+  }
+  if (hit.id === 'chat-send') { chatForm.requestSubmit(); return; }
+  if (hit.id === 'swords') { toggleInventory('swords'); return; }
+  if (hit.id === 'mobs') { toggleInventory('mobs'); return; }
+  if (hit.id === 'swords-close') { swordsPanel.hidden = true; document.querySelector('#swords-toggle').setAttribute('aria-expanded', 'false'); return; }
+  if (hit.id === 'mobs-close') { mobsPanel.hidden = true; document.querySelector('#mobs-toggle').setAttribute('aria-expanded', 'false'); return; }
+  if (hit.id === 'weapon-slot') {
+    if (game.equippedSwordId) {
+      game.equippedSwordId = null;
+      renderInventory(); drawWeaponSlot(); persistGame();
+    } else {
+      swordsPanel.hidden = false;
+      mobsPanel.hidden = true;
+      document.querySelector('#swords-toggle').setAttribute('aria-expanded', 'true');
+      document.querySelector('#mobs-toggle').setAttribute('aria-expanded', 'false');
+      renderInventory();
+    }
+    return;
+  }
+  if (hit.id === 'sword-item' && hit.swordId) { equipSwordById(hit.swordId); return; }
+  if (hit.id === 'move-up') keys.add('arrowup');
+  if (hit.id === 'move-down') keys.add('arrowdown');
+  if (hit.id === 'move-left') keys.add('arrowleft');
+  if (hit.id === 'move-right') keys.add('arrowright');
+}
+
+function handleCanvasPointerDown(x, y) {
+  if (!game || isReturningToMenu) return true;
+  const hit = hitCanvasUi(x, y);
+  if (!hit) {
+    if (!game.dead) { pointer.down = true; attack(); }
+    return game.dead;
+  }
+  canvasUi.pressedKey = hit.key;
+  canvasUi.downHit = hit;
+  if (hit.id === 'sword-item' && hit.swordId && !game.dead) {
+    const sword = game.inventory.find(item => item.id === hit.swordId);
+    canvasUi.drag = sword ? { swordId: sword.id, key: hit.key, startX: x, startY: y, moved: false } : null;
+  }
+  if (hit.id.startsWith('move-') && !game.dead) {
+    const map = { 'move-up': 'arrowup', 'move-down': 'arrowdown', 'move-left': 'arrowleft', 'move-right': 'arrowright' };
+    keys.add(map[hit.id]);
+  }
+  return true;
+}
+
+function handleCanvasPointerUp(x, y) {
+  if (!game) return;
+  const hit = hitCanvasUi(x, y);
+  if (canvasUi.drag) {
+    const drag = canvasUi.drag;
+    if (hit && hit.id === 'weapon-slot') equipSwordById(drag.swordId);
+    else if (!drag.moved && hit && hit.id === 'sword-item' && hit.swordId === drag.swordId) equipSwordById(drag.swordId);
+    canvasUi.drag = null;
+    canvasUi.downHit = null;
+    canvasUi.pressedKey = null;
+    return;
+  }
+  const downHit = canvasUi.downHit;
+  if (downHit && hit && downHit.key === hit.key) dispatchCanvasUiAction(downHit);
+  if (downHit && downHit.id.startsWith('move-')) {
+    const map = { 'move-up': 'arrowup', 'move-down': 'arrowdown', 'move-left': 'arrowleft', 'move-right': 'arrowright' };
+    keys.delete(map[downHit.id]);
+  }
+  canvasUi.downHit = null;
+  canvasUi.pressedKey = null;
+  pointer.down = false;
+  if (game.dead) draw();
 }
 
 function loop(now) {
@@ -1922,9 +2080,17 @@ chatInput.addEventListener('blur', () => { canvasUi.chatFocused = false; });
 window.addEventListener('blur', () => { keys.clear(); if (game) pointer.down = false; });
 
 canvas.addEventListener('pointermove', (event) => {
+  const rect = canvas.getBoundingClientRect();
   pointer.x = event.clientX;
   pointer.y = event.clientY;
   pointer.active = true;
+  if (canvasUi.drag) {
+    if (Math.hypot(event.clientX - rect.left - canvasUi.drag.startX, event.clientY - rect.top - canvasUi.drag.startY) > 6) canvasUi.drag.moved = true;
+  }
+  const hovered = hitCanvasUi(event.clientX - rect.left, event.clientY - rect.top);
+  canvasUi.hoverKey = hovered ? hovered.key : null;
+  canvas.style.cursor = canvasUi.drag ? 'grabbing' : (hovered ? 'pointer' : 'crosshair');
+  if (game && game.dead) draw();
 });
 canvas.addEventListener('pointerdown', (event) => {
   event.preventDefault();
@@ -1932,15 +2098,29 @@ canvas.addEventListener('pointerdown', (event) => {
   pointer.y = event.clientY;
   pointer.active = true;
   const rect = canvas.getBoundingClientRect();
-  const handled = handleCanvasUiClick(event.clientX - rect.left, event.clientY - rect.top);
+  const handled = handleCanvasPointerDown(event.clientX - rect.left, event.clientY - rect.top);
   if (handled) {
     pointer.down = false;
+    if (canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+    if (game && game.dead) draw();
     return;
   }
   pointer.down = true;
   attack();
 });
-window.addEventListener('pointerup', () => { pointer.down = false; });
+canvas.addEventListener('pointerup', (event) => {
+  const rect = canvas.getBoundingClientRect();
+  handleCanvasPointerUp(event.clientX - rect.left, event.clientY - rect.top);
+});
+window.addEventListener('pointerup', (event) => {
+  if (!game || !canvasUi.downHit && !canvasUi.drag) { pointer.down = false; return; }
+  const rect = canvas.getBoundingClientRect();
+  handleCanvasPointerUp(event.clientX - rect.left, event.clientY - rect.top);
+});
+canvas.addEventListener('pointercancel', () => {
+  canvasUi.drag = null; canvasUi.downHit = null; canvasUi.pressedKey = null; pointer.down = false;
+  keys.delete('arrowup'); keys.delete('arrowdown'); keys.delete('arrowleft'); keys.delete('arrowright');
+});
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
 // Simple touch D-pad for phones and tablets.
