@@ -1,125 +1,111 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#111827" />
-  <meta name="description" content="BLADE.IO — Kılıcını kuşan ve arenada savaş." />
-  <title>BLADE.IO</title>
+  <meta name="theme-color" content="#15251c" />
+  <meta name="description" content="BLADE.IO — Explore the garden, fight monsters and grow stronger." />
+  <title>BLADE.IO — Garden Arena</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="background-grid" aria-hidden="true"></div>
-  <div class="orb orb-one" aria-hidden="true"></div>
-  <div class="orb orb-two" aria-hidden="true"></div>
-
-  <main id="menu-screen" class="layout">
-    <section class="hero-panel" aria-labelledby="game-title">
-      <div class="arena-art" aria-hidden="true">
-        <div class="arena-ring ring-one"></div>
-        <div class="arena-ring ring-two"></div>
-        <div class="mob mob-green"></div>
-        <div class="mob mob-red"></div>
-        <div class="mob mob-purple"></div>
-        <div class="spark spark-one">✦</div>
-        <div class="spark spark-two">✧</div>
-      </div>
-
-      <div class="hero-content">
+  <main id="menu-screen" class="menu-layout">
+    <section class="menu-panel" aria-labelledby="game-title">
+      <canvas id="menu-canvas" aria-hidden="true"></canvas>
+      <div class="menu-content">
+        <div class="brand-mark" aria-hidden="true">✦</div>
+        <p class="eyebrow">THE GARDEN ARENA</p>
         <h1 id="game-title">BLADE<span>.</span>IO</h1>
-        <p class="tagline">Savaş. Güçlen. Efsane ol.</p>
-        <p class="intro">Bir sunucu seç, kılıcını kuşan ve arenaya gir.</p>
-
-        <section class="server-section" aria-labelledby="server-heading">
-          <div class="server-heading">
-            <h2 id="server-heading">SUNUCULAR</h2>
-            <span>1 SUNUCU</span>
-          </div>
-          <button class="server-card selected" id="pvp-server" type="button" aria-pressed="true">
-            <span class="server-icon" aria-hidden="true">⚔</span>
-            <span class="server-info">
-              <strong>PvP</strong>
-              <small>TEST ARENASI</small>
-            </span>
-            <span class="server-status"><i></i> SEÇİLİ</span>
-          </button>
-        </section>
-
+        <p class="tagline">Explore. Fight. Evolve.</p>
         <form id="play-form" class="play-form" autocomplete="off">
-          <label class="sr-only" for="player-name">Oyuncu adı</label>
+          <label class="sr-only" for="player-name">Player name</label>
           <div class="name-wrap">
             <span class="name-icon" aria-hidden="true">✎</span>
-            <input id="player-name" name="playerName" type="text" maxlength="18" placeholder="Oyuncu adını gir..." spellcheck="false" />
+            <input id="player-name" name="playerName" type="text" maxlength="18" placeholder="Enter your name" spellcheck="false" />
             <span class="name-count" id="name-count">0/18</span>
           </div>
-          <button class="play-button" type="submit">
-            <span>PLAY</span>
-            <span class="play-arrow" aria-hidden="true">➜</span>
-          </button>
+          <button class="play-button" type="submit">PLAY <span aria-hidden="true">➜</span></button>
         </form>
-        <p class="play-message" id="play-message" role="status" aria-live="polite">İlk savaşına hazırlan!</p>
-        <p class="controls-hint">W A S D / OKLAR: HAREKET <span>•</span> FARE / SPACE: SALDIRI</p>
+        <p class="play-message" id="play-message" role="status" aria-live="polite">Your adventure starts in the Common Garden.</p>
+        <p class="controls-hint">WASD / ARROW KEYS TO MOVE <span>•</span> CLICK / SPACE TO ATTACK</p>
       </div>
     </section>
 
     <aside class="updates-panel" aria-labelledby="updates-title">
       <div class="panel-heading">
         <div>
-          <div class="section-kicker">SON GELİŞMELER</div>
+          <div class="section-kicker">LATEST NEWS</div>
           <h2 id="updates-title">UPDATES</h2>
         </div>
+        <span class="update-count">03</span>
       </div>
-
       <article class="update-card">
         <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
-        <h3>Proje başladı!</h3>
-        <p>BLADE.IO ana menüsü ve ilk test arenası hazırlandı.</p>
+        <h3>Welcome to the Garden</h3>
+        <p>Explore ten rarity biomes arranged around a huge garden world.</p>
       </article>
-
       <article class="update-card">
         <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
-        <h3>Tahta kılıç</h3>
-        <p>Oyuna artık başlangıç kılıcınla girip canavarlarla savaşabilirsin.</p>
+        <h3>Rarity system</h3>
+        <p>Monsters have rarity-based health, colors, sizes and spawn behavior.</p>
       </article>
-
       <article class="update-card">
         <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
-        <h3>PvP test arenası</h3>
-        <p>Hareket, saldırı, can ve seviye sistemi ilk test için eklendi.</p>
+        <h3>Wooden Sword</h3>
+        <p>Deal damage, watch hit effects, earn XP and level up as you fight.</p>
       </article>
-      <div class="updates-footer"><span class="pulse-dot"></span> YENİ ÖZELLİKLER EKLENİYOR</div>
+      <div class="updates-footer"><span class="pulse-dot"></span> MORE CONTENT COMING SOON</div>
     </aside>
-  </main>
-
-  <main id="game-screen" class="game-screen" hidden>
-    <canvas id="game-canvas" aria-label="BLADE.IO oyun alanı"></canvas>
-    <div class="game-hud">
-      <div class="hud-player">
-        <div class="hud-name-row"><strong id="hud-name">Oyuncu</strong><span id="hud-level">LVL 1</span></div>
-        <div class="bar-label"><span>CAN</span><span id="hp-label">100 / 100</span></div>
-        <div class="bar hp-bar"><i id="hp-fill"></i></div>
-        <div class="bar-label xp-label"><span>XP</span><span id="xp-label">0 / 25</span></div>
-        <div class="bar xp-bar"><i id="xp-fill"></i></div>
-      </div>
-      <div class="hud-sword"><span class="sword-emoji">⚔</span><span><small>KUŞANILAN KILIÇ</small><strong>Tahta Kılıç</strong></span></div>
-      <button id="back-button" class="back-button" type="button">MENÜYE DÖN</button>
-    </div>
-    <div class="game-tip" id="game-tip">WASD / OKLAR ile hareket et · FAREYE TIKLA veya SPACE ile saldır</div>
-    <div id="game-over" class="game-over" hidden>
-      <div class="game-over-card">
-        <p>ARENA SONU</p>
-        <h2>Yere düştün!</h2>
-        <span id="final-level">Seviye 1</span>
-        <button id="retry-button" type="button" class="play-button">TEKRAR DENE <span>➜</span></button>
-        <button id="game-menu-button" type="button" class="text-button">ANA MENÜ</button>
-      </div>
-    </div>
   </main>
 
   <footer class="footer" id="menu-footer">
     <span>© 2026 BLADE.IO</span>
-    <span>MADE FOR THE ARENA <b>✦</b></span>
+    <span>MADE FOR THE GARDEN <b>✦</b></span>
   </footer>
+
+  <main id="game-screen" class="game-screen" hidden>
+    <canvas id="game-canvas" aria-label="BLADE.IO garden game"></canvas>
+
+    <div class="game-hud">
+      <section class="hud-player">
+        <div class="hud-name-row"><strong id="hud-name">Player</strong><span id="hud-level">LVL 1</span></div>
+        <div class="bar-label"><span>HEALTH</span><span id="hp-label">100 / 100</span></div>
+        <div class="bar hp-bar"><i id="hp-fill"></i></div>
+        <div class="bar-label xp-label"><span>XP</span><span id="xp-label">0 / 25</span></div>
+        <div class="bar xp-bar"><i id="xp-fill"></i></div>
+      </section>
+      <div class="hud-sword"><span class="sword-emoji">⚔</span><span><small>WEAPON</small><strong>Wooden Sword</strong><em id="damage-label">10 DMG</em></span></div>
+      <div class="hud-zone"><small>CURRENT BIOME</small><strong id="zone-label">COMMON</strong></div>
+      <button id="back-button" class="back-button" type="button">EXIT</button>
+    </div>
+
+    <div class="game-chat" aria-label="Game announcements">
+      <div class="chat-title">GARDEN CHAT</div>
+      <div id="chat-lines" class="chat-lines" aria-live="polite"></div>
+    </div>
+
+    <div class="minimap-wrap">
+      <canvas id="minimap" width="160" height="160" aria-label="World minimap"></canvas>
+      <span>WORLD MAP</span>
+    </div>
+
+    <div class="game-tip" id="game-tip">WASD / ARROWS: MOVE &nbsp; · &nbsp; CLICK / SPACE: ATTACK</div>
+
+    <div class="mobile-controls" aria-label="Touch movement controls">
+      <button data-move="up" aria-label="Move up">▲</button>
+      <div><button data-move="left" aria-label="Move left">◀</button><button data-move="down" aria-label="Move down">▼</button><button data-move="right" aria-label="Move right">▶</button></div>
+    </div>
+
+    <div id="game-over" class="game-over" hidden>
+      <div class="game-over-card">
+        <p>GARDEN OVER</p>
+        <h2>You were defeated</h2>
+        <span id="final-level">Level 1 · 0 monsters defeated</span>
+        <button id="retry-button" type="button" class="play-button">PLAY AGAIN <span aria-hidden="true">➜</span></button>
+        <button id="game-menu-button" type="button" class="text-button">MAIN MENU</button>
+      </div>
+    </div>
+  </main>
 
   <script src="script.js"></script>
 </body>

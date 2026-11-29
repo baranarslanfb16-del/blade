@@ -1,37 +1,70 @@
-# BLADE.IO — Test Arena
+# BLADE.IO — Garden Arena Prototype
 
-Bu sürümde sade ana menü, PvP isimli test sunucusu ve tarayıcıda oynanabilen ilk arena prototipi bulunur.
+This is a static HTML/CSS/JavaScript browser-game prototype designed for deployment on Vercel.
 
-## Şu an çalışanlar
+## Main menu
 
-- Oyuncu adı girme ve tarayıcıda saklama
-- PvP test sunucusu seçimi
-- WASD veya ok tuşlarıyla hareket
-- Fareye tıklayarak veya Space tuşuna basarak tahta kılıçla saldırma
-- Oyuncuyu takip eden canavarlar
-- Can, hasar alma, canavar öldürme, XP ve seviye atlama
-- Ölüm ekranı, tekrar deneme ve ana menüye dönme
+- English-language interface
+- Player-name field and PLAY button (no alert popups)
+- Animated garden creatures in the menu background
+- Updates panel
 
-## Yerelde çalıştırma
+## Current playable features
 
-`index.html` dosyasını tarayıcıda açabilir veya VS Code Live Server kullanabilirsin.
+- A large, circular garden world with ten concentric rarity biomes
+- Player starts in the Common Garden
+- WASD / arrow-key movement, mouse / Space attacks
+- Wooden Sword starts at 10 damage
+- Flower-like monsters with rarity labels, health bars beneath them and hit-flash effects
+- Floating damage numbers for both monster hits and player damage
+- Monsters wander around their spawn area and only chase when the player gets close; they do not rush from across the map
+- Health, XP, levels, death/retry and biome-entry chat messages
+- Minimap with rarity rings and special-monster markers
+- Ultra, Super and Unique monsters each have a five-minute spawn timer and are announced in Garden Chat
+- Responsive touch movement pad for mobile
 
-## Vercel'e yükleme
+## Rarity and monster health
 
-1. `blade-io-starter` klasöründeki dosyaları GitHub reposuna yükle (mevcut dosyaların üzerine yaz).
-2. Vercel'de bu GitHub projesini aç.
-3. Yeni commit'i gönderdiğinde Vercel otomatik deploy eder. Otomatik deploy kapalıysa **Redeploy** seç.
-4. Deploy tamamlandıktan sonra siteyi yenile. Eski sürüm görünürse Ctrl + F5 yap.
+| Rarity | Monster HP |
+|---|---:|
+| Common | 20 |
+| Unusual | 50 |
+| Rare | 200 |
+| Epic | 1,500 |
+| Legendary | 10,000 |
+| Mythic | 100,000 |
+| Ultra | 600,000 |
+| Super | 1,300,000 |
+| Unique | 30,000,000 |
+| Eternal | Not set yet |
 
-Framework ayarı gerekmez; proje statik HTML/CSS/JavaScript'tir.
+The supplied Ultra value was written as `600.00`; this prototype interprets it as **600,000**. Eternal HP was not provided, so the Eternal biome is present but does not spawn monsters yet.
 
-## Önemli: çevrim içi çok oyunculu durumu
+## Spawn behavior
 
-Menüdeki sunucu şu an kullanıcı isteğine uygun olarak **PvP** diye adlandırılmıştır; ancak bu sürüm gerçek internet çok oyunculusu değildir. Oyun tek tarayıcıda çalışan test prototipidir ve canavarlarla savaşma sistemini denemek içindir. Farklı oyuncuların aynı arenada görünmesi için ayrıca gerçek zamanlı bir sunucu ve oyuncu senkronizasyonu (ör. WebSocket tabanlı backend) kurulmalıdır. Vercel'e yalnızca bu statik dosyaları koymak tek başına multiplayer sağlamaz.
+- Common through Mythic monsters spawn near the player in the biome they are currently exploring.
+- Monsters wander around their spawn location and only chase players inside a short aggro radius.
+- Ultra, Super and Unique each have a separate 300-second (5-minute) spawn timer. They spawn in their own biome and post an announcement in Garden Chat.
 
-## Dosyalar
+## Run locally
 
-- `index.html`: menü, Updates paneli ve oyun arayüzü
-- `style.css`: tasarım ve responsive görünüm
-- `script.js`: oyun döngüsü, hareket, saldırı, canavar yapay zekâsı ve XP sistemi
-- `vercel.json`: Vercel yönlendirme ayarı
+Open `index.html` in a modern browser, or run the folder with VS Code Live Server.
+
+## Deploy to Vercel
+
+1. Replace the files in your GitHub repository with the contents of this folder.
+2. Push the changes to GitHub.
+3. Vercel should automatically deploy the new commit. If it does not, open the project in Vercel and select **Redeploy**.
+4. Refresh the site with Ctrl + F5 after deployment.
+
+No framework or build command is required. The project is a static site.
+
+## Public website vs. online multiplayer
+
+A public Vercel deployment can be opened by anyone with the URL, as long as the Vercel project/deployment is not protected by access controls. However, **this prototype is not yet a shared multiplayer server**: each visitor runs their own local game in their browser. To let different players see and fight beside each other in the same world, BLADE.IO still needs a real-time backend (for example, a WebSocket game server) and server-side player synchronization.
+
+## Notes
+
+- Ultra HP is set to 600,000 based on the likely intended interpretation of `600.00`.
+- Eternal monster HP and spawn timing still need to be decided.
+- All player-facing text is in English.
