@@ -1,4 +1,4 @@
-# BLADE.IO — Garden Arena Prototype
+# BLADE.IO — Garden Arena Prototype (v0.5.0)
 
 A static HTML/CSS/JavaScript browser-game prototype designed for public deployment on Vercel.
 
@@ -11,16 +11,19 @@ A static HTML/CSS/JavaScript browser-game prototype designed for public deployme
 
 ## Current playable features
 
-- Rectangular, maze-like Garden map with connected paths and rarity chambers, based on the supplied map reference
+- Enlarged rectangular, maze-like Garden map with connected paths and rarity chambers, based on the supplied map reference; Unique and Eternal are now neighboring endgame chambers
 - Common starting chamber; Unusual, Rare, Epic, Legendary, Mythic, Ultra, Super, Unique and Eternal areas
 - Top-right `×` button shows a short `LOADING...` screen before returning to the main menu
 - WASD / arrow-key movement, mouse / Space attacks
 - Wooden Sword starts at 10 damage
-- Bottom-left `SWORDS [Z]` inventory button with one sword slot
+- Bottom-left `SWORDS [Z]` inventory button with rarity-coloured visual sword tiles
+- One centered hotbar slot at the bottom; click an inventory sword to equip it, click the hotbar to unequip it
+- The sword is only visible in the player's hand while equipped; it is not shown as a text label
 - Round armoured player character and original non-flower monster designs
 - Rarity-based monster sizes, health bars beneath monsters and white hit-flash effects
 - Floating damage numbers for monster hits and player damage
-- Monsters wander in their home area, chase only when the player gets close, and use circle collision/separation so they do not stack inside one another
+- All regular rarity chambers start populated immediately when PLAY is pressed; each chamber has its own spawn timer, and monsters remain in the world until defeated
+- Monsters wander in their home area, chase only when the player gets close, and use a four-pass circle collision solver so they do not stack inside one another
 - 200 starting player HP, XP, levels, death/retry and area-entry chat messages
 - Rectangular minimap showing the Garden rooms and connecting paths
 - Ultra, Super, Unique and Eternal bosses are announced in Garden Chat
@@ -45,8 +48,9 @@ Eternal currently shares Unique's HP, body damage, speed, XP and size, but has a
 
 ## Spawn behavior
 
-- Common through Mythic monsters spawn in the area the player is currently exploring.
-- Standard spawn intervals range from about 0.72 to 1.25 seconds, with occasional double spawns. Each area has a monster cap to keep performance stable.
+- Common through Mythic chambers are populated immediately on entering the game, before the player visits them.
+- Each of the six regular chambers has its own spawn timer (about 0.72 to 1.25 seconds), with occasional double spawns and an 18-monster chamber cap. The world has a 120-monster regular cap to keep performance stable.
+- Monsters are not removed just because their room is off-screen or the player leaves; they remain until defeated.
 - Ultra's first spawn opportunity is after 25 seconds, then every 120 seconds.
 - Super's first spawn opportunity is after 40 seconds, then every 180 seconds.
 - Unique's first spawn opportunity is after 55 seconds, then every 240 seconds.
@@ -58,6 +62,7 @@ Eternal currently shares Unique's HP, body damage, speed, XP and size, but has a
 - `WASD` / arrow keys: move
 - Mouse click / `SPACE`: attack
 - `Z`: open or close Swords inventory
+- Click a sword tile to equip it in the bottom-center slot; click the equipped slot to unequip it
 - Top-right `×`: return to the main menu (shows Loading first)
 
 ## Run locally

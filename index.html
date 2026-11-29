@@ -85,16 +85,18 @@
     <div class="inventory-dock">
       <section id="swords-panel" class="swords-panel" hidden aria-label="Sword inventory">
         <div class="inventory-heading"><strong>SWORDS</strong><span>1 SLOT</span><button id="swords-close" type="button" aria-label="Close swords">×</button></div>
-        <button class="inventory-slot selected" type="button" aria-label="Wooden Sword, Common, 10 damage">
-          <span class="inventory-sword-icon">⚔</span>
-          <span class="inventory-item-name">Wooden Sword</span>
-          <span class="inventory-item-rarity">COMMON · 10 DMG</span>
-        </button>
+        <div id="inventory-grid" class="inventory-grid" aria-label="Unequipped swords"></div>
+        <p id="inventory-empty" class="inventory-empty" hidden>No unequipped swords.</p>
       </section>
       <button id="swords-toggle" class="swords-toggle" type="button" aria-expanded="false" aria-controls="swords-panel">
         <span aria-hidden="true">⚔</span> SWORDS <kbd>Z</kbd>
       </button>
     </div>
+
+    <button id="weapon-slot" class="weapon-slot" type="button" aria-label="Empty weapon slot. Click to open swords." title="Weapon slot 1 — empty">
+      <span class="weapon-slot-key">1</span>
+      <span class="weapon-slot-empty">1</span>
+    </button>
 
     <div class="game-chat" aria-label="Game announcements">
       <div class="chat-title">GARDEN CHAT</div>

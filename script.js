@@ -16,27 +16,30 @@ const miniCtx = minimap.getContext('2d');
 const swordsToggle = document.querySelector('#swords-toggle');
 const swordsPanel = document.querySelector('#swords-panel');
 const swordsClose = document.querySelector('#swords-close');
+const inventoryGrid = document.querySelector('#inventory-grid');
+const inventoryEmpty = document.querySelector('#inventory-empty');
+const weaponSlot = document.querySelector('#weapon-slot');
 const returnLoading = document.querySelector('#return-loading');
 
 const numberFormat = new Intl.NumberFormat('en-US');
-const WORLD = { left: -1950, right: 1800, top: -1250, bottom: 2200 };
+const WORLD = { left: -3100, right: 1800, top: -1250, bottom: 3000 };
 const WORLD_WIDTH = WORLD.right - WORLD.left;
 const WORLD_HEIGHT = WORLD.bottom - WORLD.top;
-const MAP_PATH_HALF_WIDTH = 66;
+const MAP_PATH_HALF_WIDTH = 88;
 
 // A connected, maze-like Garden layout based on the supplied pixel-map reference.
 // Each chamber is its own rarity area; corridors connect the chambers.
 const ZONES = [
-  { name: 'Common', color: '#a7aaa3', ground: '#31543b', x: -1190, y: 35, radius: 300 },
-  { name: 'Unusual', color: '#79d45e', ground: '#3e603a', x: -870, y: -650, radius: 275 },
-  { name: 'Rare', color: '#65a9f3', ground: '#344f62', x: -200, y: -720, radius: 290 },
-  { name: 'Epic', color: '#b57ce8', ground: '#4d4264', x: 500, y: -690, radius: 310 },
-  { name: 'Legendary', color: '#f2a64f', ground: '#665038', x: 1190, y: -420, radius: 390 },
-  { name: 'Mythic', color: '#ec637c', ground: '#633c4b', x: 1210, y: 360, radius: 410 },
-  { name: 'Ultra', color: '#f5df63', ground: '#625c35', x: 850, y: 1400, radius: 470 },
-  { name: 'Super', color: '#ef79c9', ground: '#62445e', x: -150, y: 1400, radius: 500 },
-  { name: 'Unique', color: '#54e0d0', ground: '#355e5a', x: -1250, y: 1400, radius: 560 },
-  { name: 'Eternal', color: '#d7d0ff', ground: '#4a4567', x: -1550, y: -720, radius: 360 }
+  { name: 'Common', color: '#a7aaa3', ground: '#31543b', x: -1190, y: 35, radius: 336 },
+  { name: 'Unusual', color: '#79d45e', ground: '#3e603a', x: -870, y: -650, radius: 308 },
+  { name: 'Rare', color: '#65a9f3', ground: '#344f62', x: -200, y: -720, radius: 325 },
+  { name: 'Epic', color: '#b57ce8', ground: '#4d4264', x: 500, y: -690, radius: 347 },
+  { name: 'Legendary', color: '#f2a64f', ground: '#665038', x: 1190, y: -420, radius: 437 },
+  { name: 'Mythic', color: '#ec637c', ground: '#633c4b', x: 1210, y: 360, radius: 459 },
+  { name: 'Ultra', color: '#f5df63', ground: '#625c35', x: 850, y: 1400, radius: 526 },
+  { name: 'Super', color: '#ef79c9', ground: '#62445e', x: -150, y: 1400, radius: 560 },
+  { name: 'Unique', color: '#54e0d0', ground: '#355e5a', x: -1450, y: 1400, radius: 627 },
+  { name: 'Eternal', color: '#d7d0ff', ground: '#4a4567', x: -2350, y: 2300, radius: 627 }
 ];
 
 const RARITIES = [
@@ -61,16 +64,15 @@ const MAP_ROUTES = [
   { tier: 4, points: [[1190, -420], [1330, -205], [1320, 45], [1210, 360]] },
   { tier: 5, points: [[1210, 360], [1050, 650], [950, 980], [850, 1400]] },
   { tier: 6, points: [[850, 1400], [550, 1430], [200, 1410], [-150, 1400]] },
-  { tier: 7, points: [[-150, 1400], [-450, 1430], [-850, 1410], [-1250, 1400]] },
-  { tier: 8, points: [[-1250, 1400], [-1470, 1100], [-1480, 600], [-1190, 35]] },
-  { tier: 1, points: [[-870, -650], [-1120, -735], [-1320, -745], [-1550, -720]] },
-  { tier: 9, points: [[-1510, -720], [-1660, -500], [-1650, -245], [-1450, -70], [-1190, 35]] },
-  // Short side passages give the garden a more maze-like silhouette.
+  { tier: 7, points: [[-150, 1400], [-500, 1420], [-900, 1435], [-1450, 1400]] },
+  { tier: 8, points: [[-1450, 1400], [-1650, 1540], [-1850, 1700]] },
+  // Short side passages make the garden feel like a connected maze.
   { tier: 2, points: [[-500, -705], [-560, -500], [-430, -390], [-245, -410]] },
   { tier: 3, points: [[410, -700], [360, -485], [500, -360], [700, -385]] },
   { tier: 5, points: [[1215, 220], [1450, 170], [1590, 275], [1580, 470]] },
   { tier: 6, points: [[880, 1380], [1040, 1650], [850, 1850], [620, 1900]] },
-  { tier: 8, points: [[-1240, 1380], [-1050, 1170], [-900, 1140], [-820, 1290]] }
+  { tier: 8, points: [[-1430, 1370], [-1260, 1180], [-1080, 1160], [-940, 1290]] },
+  { tier: 9, points: [[-1850, 1700], [-2070, 1910], [-2200, 2080], [-2350, 2300]] }
 ];
 
 function readSavedName() {
@@ -190,12 +192,14 @@ function makeGame(playerName) {
   return {
     player: {
       x: spawn.x, y: spawn.y, radius: 19, hp: 200, maxHp: 200,
-      level: 1, xp: 0, nextXp: 25, speed: 220, damage: 10,
+      level: 1, xp: 0, nextXp: 25, speed: 220, damage: 0,
       facing: 0, attackCooldown: 0, swing: 0, hitFlash: 0, invulnerable: 0
     },
     monsters: [], particles: [], damageNumbers: [],
+    swords: [{ id: 'wooden-sword', name: 'Wooden Sword', rarity: 'Common', color: '#a7aaa3', damage: 10 }],
+    equippedSwordId: null,
     name: playerName, elapsed: 0, kills: 0, dead: false,
-    zoneIndex: 0, spawnTimer: .25,
+    zoneIndex: 0, spawnTimers: RARITIES.slice(0, 6).map(rarity => rarity.spawn),
     specialTimers: Object.fromEntries(RARITIES.slice(6).map((rarity, offset) => [offset + 6, rarity.firstSpawn])),
     lastZone: 0
   };
@@ -212,6 +216,8 @@ function startGame() {
   savePlayerName(playerName);
   stopMenuAnimation();
   game = makeGame(playerName);
+  seedStartingMonsters();
+  renderSwordInventory();
   keys.clear();
   pointer.down = false;
   pointer.active = false;
@@ -278,6 +284,66 @@ swordsClose.addEventListener('click', () => {
   swordsToggle.setAttribute('aria-expanded', 'false');
 });
 
+const SWORD_ICON = `<svg class="sword-art" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+  <path d="M40 5 58 4 56 22 25 49 15 51 17 41Z" fill="#d8dce0" stroke="#f4f5ee" stroke-width="2" stroke-linejoin="round"/>
+  <path d="m40 5 8 9-30 30-7 2 2-8Z" fill="#fff4d5" opacity=".75"/>
+  <path d="m14 39 12 12-5 5L9 44Z" fill="#9b6b3d" stroke="#e2c18b" stroke-width="2" stroke-linejoin="round"/>
+  <path d="m9 35 18 18" stroke="#e7d5aa" stroke-width="5" stroke-linecap="round"/>
+  <path d="m8 42 7-7" stroke="#5b3d27" stroke-width="5" stroke-linecap="round"/>
+</svg>`;
+
+function renderSwordInventory() {
+  if (!game) return;
+  const equipped = game.swords.find(sword => sword.id === game.equippedSwordId) || null;
+  const available = game.swords.filter(sword => sword.id !== game.equippedSwordId);
+  inventoryGrid.replaceChildren();
+  inventoryEmpty.hidden = available.length > 0;
+  for (const sword of available) {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'inventory-item';
+    tile.style.setProperty('--rarity-color', sword.color);
+    tile.style.background = `linear-gradient(145deg, ${sword.color}66, rgba(8,16,12,.96))`;
+    tile.title = `${sword.rarity} ${sword.name} · ${sword.damage} damage · Click to equip`;
+    tile.setAttribute('aria-label', tile.title);
+    tile.innerHTML = `<span class="inventory-item-art">${SWORD_ICON}</span>`;
+    tile.addEventListener('click', () => {
+      if (!game || game.dead) return;
+      game.equippedSwordId = sword.id;
+      game.player.damage = sword.damage;
+      addChat(`${sword.name.toUpperCase()} EQUIPPED · ${sword.damage} DAMAGE.`, 'system');
+      renderSwordInventory();
+    });
+    inventoryGrid.appendChild(tile);
+  }
+
+  weaponSlot.classList.toggle('equipped', Boolean(equipped));
+  weaponSlot.style.setProperty('--rarity-color', equipped ? equipped.color : '#8b9a8d');
+  weaponSlot.style.background = equipped
+    ? `linear-gradient(145deg, ${equipped.color}66, rgba(8,17,11,.98))`
+    : 'linear-gradient(145deg, rgba(37,54,42,.97), rgba(8,17,11,.97))';
+  weaponSlot.innerHTML = equipped
+    ? `<span class="weapon-slot-key">1</span><span class="weapon-slot-art">${SWORD_ICON}</span>`
+    : '<span class="weapon-slot-key">1</span><span class="weapon-slot-empty">+</span>';
+  weaponSlot.title = equipped
+    ? `${equipped.rarity} ${equipped.name} · Click to unequip`
+    : 'Weapon slot 1 — empty. Click to open SWORDS.';
+  weaponSlot.setAttribute('aria-label', weaponSlot.title);
+}
+
+weaponSlot.addEventListener('click', () => {
+  if (!game || game.dead) return;
+  if (game.equippedSwordId) {
+    const sword = game.swords.find(item => item.id === game.equippedSwordId);
+    game.equippedSwordId = null;
+    game.player.damage = 0;
+    if (sword) addChat(`${sword.name.toUpperCase()} MOVED TO SWORDS.`, 'system');
+    renderSwordInventory();
+  } else {
+    if (swordsPanel.hidden) toggleSwords();
+  }
+});
+
 function clearChat() {
   document.querySelector('#chat-lines').replaceChildren();
 }
@@ -312,36 +378,44 @@ function findLocalSpawn(tierIndex, isBoss = false) {
   const zone = ZONES[tierIndex];
   const player = game.player;
   const radius = RARITIES[tierIndex].size;
-  const safeRadius = Math.max(0, Math.min(zone.radius - radius - 30, zone.radius * .88 - radius - 20));
-  for (let attempt = 0; attempt < 70; attempt++) {
+  const safeRadius = Math.max(0, Math.min(zone.radius * .9 - radius - 24, zone.radius * .82 - radius - 18));
+  for (let attempt = 0; attempt < 150; attempt++) {
     const angle = Math.random() * Math.PI * 2;
-    const distance = isBoss ? Math.random() * Math.min(100, safeRadius) : Math.min(safeRadius, 45 + Math.random() * Math.max(0, safeRadius - 45));
+    const available = Math.max(0, safeRadius - 35);
+    const distance = isBoss
+      ? Math.min(safeRadius, 45 + Math.random() * Math.min(180, available))
+      : Math.min(safeRadius, 35 + Math.random() * Math.max(0, available));
     const x = zone.x + Math.cos(angle) * distance;
     const y = zone.y + Math.sin(angle) * distance * .72;
-    if (Math.hypot(x - player.x, y - player.y) < player.radius + radius + (isBoss ? 100 : 75)) continue;
+    if (!isWalkable(x, y, radius)) continue;
+    if (Math.hypot(x - player.x, y - player.y) < player.radius + radius + (isBoss ? 190 : 65)) continue;
     const overlaps = game.monsters.some(monster => Math.hypot(x - monster.x, y - monster.y) < radius + monster.radius + 24);
     if (!overlaps) return { x, y };
   }
-  // Keep the monster in its room if the room is crowded.
-  const angle = Math.random() * Math.PI * 2;
-  const distance = Math.min(safeRadius, Math.max(0, radius + 20));
-  return { x: zone.x + Math.cos(angle) * distance, y: zone.y + Math.sin(angle) * distance * .72 };
+  // Never force a monster into another monster: a crowded room simply waits for a free spot.
+  return null;
 }
 
-function addLocalMonster() {
-  if (!game || game.monsters.length >= 72) return;
-  const tierIndex = game.zoneIndex;
+function addLocalMonster(tierIndex, initial = false) {
+  const MAX_MONSTERS = 120;
+  const MAX_PER_ZONE = 18;
+  if (!game || game.monsters.length >= MAX_MONSTERS) return;
   const rarity = RARITIES[tierIndex];
   if (!rarity || rarity.boss) return;
-  const inZone = game.monsters.filter(monster => monster.tierIndex === tierIndex).length;
-  if (inZone >= 22) return;
-  const amount = Math.random() < .24 ? 2 : 1;
+  const amount = initial ? (tierIndex === 0 ? 3 : tierIndex <= 3 ? 2 : 1) : (Math.random() < .18 ? 2 : 1);
   for (let i = 0; i < amount; i++) {
-    if (game.monsters.length >= 72 || game.monsters.filter(m => m.tierIndex === tierIndex).length >= 22) break;
+    if (game.monsters.length >= MAX_MONSTERS || game.monsters.filter(m => m.tierIndex === tierIndex).length >= MAX_PER_ZONE) break;
     const point = findLocalSpawn(tierIndex);
+    if (!point) break;
     const monster = makeMonster(tierIndex, point.x, point.y);
     if (monster) game.monsters.push(monster);
   }
+}
+
+function seedStartingMonsters() {
+  if (!game) return;
+  // Populate all six regular rarity rooms as soon as PLAY is pressed, not when the player visits them.
+  for (let tierIndex = 0; tierIndex < 6; tierIndex++) addLocalMonster(tierIndex, true);
 }
 
 function spawnBoss(tierIndex) {
@@ -349,6 +423,7 @@ function spawnBoss(tierIndex) {
   const rarity = RARITIES[tierIndex];
   if (game.monsters.some(monster => monster.tierIndex === tierIndex && monster.isBoss)) return;
   const point = findLocalSpawn(tierIndex, true);
+  if (!point) return;
   const boss = makeMonster(tierIndex, point.x, point.y, true);
   if (!boss) return;
   game.monsters.push(boss);
@@ -386,7 +461,7 @@ function attack() {
       bestDistance = distance;
     }
   }
-  if (targetMonster) {
+  if (targetMonster && player.damage > 0 && game.equippedSwordId) {
     const damage = player.damage;
     targetMonster.hp = Math.max(0, targetMonster.hp - damage);
     targetMonster.hitFlash = .18;
@@ -475,32 +550,32 @@ function isWalkable(x, y, radius = 0) {
 
 function separateMonsters() {
   const monsters = game.monsters;
-  for (let i = 0; i < monsters.length; i++) {
-    const a = monsters[i];
-    for (let j = i + 1; j < monsters.length; j++) {
-      const b = monsters[j];
-      let dx = b.x - a.x;
-      let dy = b.y - a.y;
-      let distance = Math.hypot(dx, dy);
-      const minDistance = a.radius + b.radius + 8;
-      if (distance >= minDistance) continue;
-      if (distance < .001) {
-        const angle = Math.random() * Math.PI * 2;
-        dx = Math.cos(angle); dy = Math.sin(angle); distance = 1;
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 0; i < monsters.length; i++) {
+      const a = monsters[i];
+      for (let j = i + 1; j < monsters.length; j++) {
+        const b = monsters[j];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let distance = Math.hypot(dx, dy);
+        const minDistance = a.radius + b.radius + 10;
+        if (distance >= minDistance) continue;
+        if (distance < .001) {
+          const angle = ((i + 1) * 2.399 + (j + 1) * .73) % (Math.PI * 2);
+          dx = Math.cos(angle); dy = Math.sin(angle); distance = 1;
+        }
+        const overlap = minDistance - distance;
+        const nx = dx / distance;
+        const ny = dy / distance;
+        const aWeight = b.isBoss ? .72 : .5;
+        const bWeight = a.isBoss ? .72 : .5;
+        const nextAX = a.x - nx * overlap * aWeight;
+        const nextAY = a.y - ny * overlap * aWeight;
+        const nextBX = b.x + nx * overlap * bWeight;
+        const nextBY = b.y + ny * overlap * bWeight;
+        if (isWalkable(nextAX, nextAY, a.radius)) { a.x = nextAX; a.y = nextAY; }
+        if (isWalkable(nextBX, nextBY, b.radius)) { b.x = nextBX; b.y = nextBY; }
       }
-      const overlap = minDistance - distance;
-      const nx = dx / distance;
-      const ny = dy / distance;
-      const aWeight = b.isBoss ? .68 : .5;
-      const bWeight = a.isBoss ? .68 : .5;
-      a.x -= nx * overlap * aWeight;
-      a.y -= ny * overlap * aWeight;
-      b.x += nx * overlap * bWeight;
-      b.y += ny * overlap * bWeight;
-      keepInsideWorld(a);
-      keepInsideWorld(b);
-      if (!isWalkable(a.x, a.y, a.radius)) { a.x = a.homeX; a.y = a.homeY; }
-      if (!isWalkable(b.x, b.y, b.radius)) { b.x = b.homeX; b.y = b.homeY; }
     }
   }
 }
@@ -547,12 +622,12 @@ function update(dt) {
   }
   game.zoneIndex = nextZone;
 
-  // Common through Mythic monsters spawn much more frequently than before.
-  if (game.zoneIndex <= 5) {
-    game.spawnTimer -= dt;
-    if (game.spawnTimer <= 0) {
-      addLocalMonster();
-      game.spawnTimer = RARITIES[game.zoneIndex].spawn;
+  // Every regular rarity room has its own spawn clock. Rooms keep spawning even when off-screen.
+  for (let tierIndex = 0; tierIndex < 6; tierIndex++) {
+    game.spawnTimers[tierIndex] -= dt;
+    if (game.spawnTimers[tierIndex] <= 0) {
+      addLocalMonster(tierIndex);
+      game.spawnTimers[tierIndex] = RARITIES[tierIndex].spawn;
     }
   }
 
@@ -614,7 +689,7 @@ function update(dt) {
     keepInsideWorld(monster);
   }
 
-  // Circle-body collision keeps monsters from stacking or walking through each other.
+  // Four short physics passes prevent monsters from overlapping or tunnelling through one another.
   separateMonsters();
 
   const surviving = [];
@@ -697,14 +772,14 @@ function drawMapRoute(route, cameraX, cameraY) {
   ctx.beginPath();
   pts.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
   ctx.strokeStyle = '#17261c';
-  ctx.lineWidth = 156;
+  ctx.lineWidth = 190;
   ctx.stroke();
   ctx.strokeStyle = '#294532';
-  ctx.lineWidth = 132;
+  ctx.lineWidth = 164;
   ctx.stroke();
   ctx.globalAlpha = .24;
   ctx.strokeStyle = ZONES[route.tier].color;
-  ctx.lineWidth = 110;
+  ctx.lineWidth = 140;
   ctx.stroke();
   ctx.globalAlpha = .22;
   ctx.strokeStyle = '#e6f4d7';
@@ -723,13 +798,13 @@ function drawZoneChamber(zone, index, cameraX, cameraY) {
   ctx.fillStyle = zone.ground;
   ctx.globalAlpha = .94;
   ctx.beginPath();
-  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, index * .18, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
   ctx.strokeStyle = '#17261c';
   ctx.lineWidth = 17;
   ctx.beginPath();
-  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, index * .18, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, 0, 0, Math.PI * 2);
   ctx.stroke();
   ctx.strokeStyle = zone.color;
   ctx.globalAlpha = .43;
@@ -932,20 +1007,22 @@ function drawPlayer(cameraX, cameraY) {
   ctx.arc(4, 0, 2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Starter wooden sword.
-  ctx.strokeStyle = '#b98a52';
-  ctx.lineWidth = 6;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(13, 0);
-  ctx.lineTo(59, 0);
-  ctx.stroke();
-  ctx.strokeStyle = '#e8d9b1';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(48, -7);
-  ctx.lineTo(48, 7);
-  ctx.stroke();
+  // The sword is drawn only while it is equipped in the bottom weapon slot.
+  if (game.equippedSwordId) {
+    ctx.save();
+    ctx.translate(10, 0);
+    ctx.rotate(-.28);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#9b6b3d';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(52, 0); ctx.stroke();
+    ctx.fillStyle = '#d8d1bc';
+    ctx.beginPath(); ctx.moveTo(23, -5); ctx.lineTo(57, 0); ctx.lineTo(23, 5); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ead7a8';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(18, -10); ctx.lineTo(18, 10); ctx.stroke();
+    ctx.restore();
+  }
   ctx.restore();
 
   ctx.save();
