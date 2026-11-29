@@ -226,3 +226,40 @@ h1 span { color: var(--lime); }
   pointer-events: none !important;
   overflow: hidden !important;
 }
+
+
+/* v0.7.1 — fixed viewport menu, updates icon and Canvas-only in-game UI */
+html, body { width:100%; height:100%; min-height:100%; overflow:hidden !important; }
+body { min-height:100dvh; height:100dvh; }
+.menu-layout { width:100%; height:100dvh; min-height:0; margin:0; display:block; }
+.menu-panel { width:100%; height:100%; min-height:0; border:0; border-radius:0; box-shadow:none; }
+.menu-content { width:min(390px,calc(100% - 36px)); padding:24px 0; }
+.tagline { margin:10px 0 24px; }
+#updates-toggle-canvas { position:fixed; z-index:30; top:18px; right:20px; width:58px; height:58px; cursor:pointer; filter:drop-shadow(0 8px 18px rgba(0,0,0,.24)); }
+.major-updates-panel { position:fixed; z-index:40; top:88px; right:20px; width:min(370px,calc(100vw - 32px)); max-height:calc(100dvh - 108px); min-height:0; padding:20px; overflow:hidden; border-radius:12px; box-shadow:0 22px 70px rgba(0,0,0,.48); }
+.major-updates-panel[hidden] { display:none !important; }
+.major-updates-panel .panel-heading { flex:0 0 auto; }
+.updates-close { width:30px; height:30px; border:1px solid rgba(189,222,185,.2); border-radius:7px; color:#f4f8ef; background:rgba(255,255,255,.06); font-size:20px; cursor:pointer; }
+.updates-close:hover { color:#fff; background:#b8323e; border-color:#ff858c; }
+.major-updates-list { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:12px 2px 4px; }
+.no-major-updates { margin:10px 0; color:#aab8a4; font-size:11px; text-align:center; }
+.footer { display:none !important; }
+.play-message { display:none !important; }
+.controls-hint, .brand-mark, .eyebrow { display:none !important; }
+/* The actual game interface is rendered by #game-canvas. DOM nodes below are invisible backing stores only. */
+.game-hud, .inventory-dock, .weapon-slot, .minimap-wrap, .game-tip, .mobile-controls, .game-over, .return-loading { display:none !important; }
+.game-chat { position:fixed !important; left:-10000px !important; top:0 !important; bottom:auto !important; width:320px !important; height:auto !important; opacity:0 !important; pointer-events:none !important; }
+#chat-lines, #chat-form { display:block; }
+#chat-input { opacity:0 !important; }
+@media (max-width:850px) {
+  .menu-layout { max-width:none; margin:0; }
+  .menu-panel { min-height:0; }
+  #updates-toggle-canvas { top:12px; right:12px; }
+  .major-updates-panel { top:78px; right:12px; }
+}
+@media (max-width:600px) {
+  .menu-layout { width:100%; margin:0; gap:0; }
+  .menu-panel { min-height:0; }
+  .menu-content { width:calc(100% - 32px); }
+  .menu-content h1 { font-size:clamp(58px,16vw,82px); }
+}

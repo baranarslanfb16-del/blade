@@ -1,77 +1,46 @@
-# BLADE.IO — Garden Arena Prototype (v0.7.0)
+# BLADE.IO — Garden Arena Prototype (v0.7.2)
 
-## v0.7.0 — Grand Labyrinth update
+## v0.7.2 — UI alignment and wall-combat fixes
 
-- Replaced the small chamber layout with ten huge, connected rarity biomes arranged as one continuous serpentine world.
-- Added broad, winding physical maze walls. The walls are solid for players and monsters; player movement uses substeps and wall sliding.
-- Removed the enclosing chamber outlines so the walkable maze walls—not room borders—define the world.
-- Added clear central boss plazas in Unique and Eternal so their 288-radius creatures have valid spawn space.
-- Preserved the original v0.5.0 `drawMonster()` and `drawPlayer()` art functions byte-for-byte. Do not change either design unless the user explicitly requests it.
-- Kept the only current weapon as the Common Wooden Sword. No new sword types or drops have been added.
-- Sword attacks now hit every monster caught in the forward swing arc, not just one target.
-- SWORDS inventory supports pointer/touch drag-and-drop onto the bottom-center weapon slot. The empty slot has no plus sign.
-- Canvas buttons show hover and pressed states. The top-right `×` becomes bright red on hover/press; other buttons and inventory tiles also respond visually.
-- All visible in-game HUD, chat, minimap, inventory, mobs collection, weapon slot, death screen and loading overlay are drawn on the main Canvas. Hidden DOM elements remain only as backing inputs/state hooks.
+- Kept the v0.7.0 / v0.5.0 map, monster and player art unchanged.
+- Common biome: 100% Common.
+- Unusual biome: 88% Unusual / 12% Common.
+- Rare biome: 75% Rare / 25% Unusual.
+- Epic biome: 85% Epic / 15% Rare.
+- Legendary biome: 96% Legendary / 4% Epic.
+- Mythic biome: in its entrance band, 18% Legendary / 82% Mythic; deeper inside, Mythic only.
+- Ultra biome: Mythic normal spawns; timed Ultra boss is separate.
+- Super biome: no ordinary spawns; the Super boss arrives with five Mythic escorts. Escorts replenish one at a time every 90 seconds while Super lives.
+- Unique and Eternal biomes: their own timed boss only.
+- Sword slot and SWORDS inventory icons use a shared centre-based Canvas transform. MOBS portraits reuse the original v0.5.0 monster renderer, clipped and scaled around the tile centre; tooltip layers are drawn last so other cards cannot cover them.
+- Sword damage is shown in a red hover tooltip; MOBS hover shows green `Heal` and red `Body Damage` values.
+- Sword hits and monster body attacks are both blocked by maze walls. Monster aggro requires line of sight; monsters chase farther before giving up, but lose sight immediately behind walls.
+- XP and a separate Level indicator appear together; FPS and frame milliseconds appear below the close button.
+- Removed the Garden Area label, star, starter/help copy, footer slogan and all old update cards.
+- Added a Canvas-drawn newspaper button. It opens a scrollable Major Updates panel; only major updates should be added there.
+- Main menu background particles now drift left-to-right.
+- The page is fixed to the viewport. The in-game UI is drawn on the game Canvas; hidden DOM is retained only for chat input/state backing.
 
-## Biome spawn rules
-
+## Spawn distribution
 - Common: Common only.
-- Unusual: mostly Unusual, with a small Common chance.
-- Rare: Unusual only.
-- Epic: Rare only.
-- Legendary: Legendary, with a 4% Epic chance.
-- Mythic: first 650 world units from the northern entry can spawn Legendary at an 18% chance; the remainder is Mythic only.
-- Ultra: Mythic regular spawns; the timed Ultra boss is separate.
-- Super: no ordinary mob spawns. When the Super boss appears, five Mythics spawn around it. If an escort dies while Super lives, replacements arrive one at a time after 90 seconds. No new escorts spawn after Super is defeated.
-- Unique: Unique only.
-- Eternal: Eternal only.
-
-Every normal biome spawns its initial pack as soon as the game starts. Per-biome timers continue while the biome is off-screen. Ultra, Super, Unique and Eternal are special timed spawns and are deliberately hidden from the minimap.
+- Unusual: 88% Unusual / 12% Common (kept as the prior setting).
+- Rare: 75% Rare / 25% Unusual.
+- Epic: 85% Epic / 15% Rare.
+- Legendary: 96% Legendary / 4% Epic.
+- Mythic: entrance band can spawn 18% Legendary / 82% Mythic; deeper region is Mythic only.
+- Ultra: Mythic normal mobs plus a timed Ultra boss.
+- Super: Super boss with five Mythic escorts; escorts replenish every 90 seconds while Super is alive.
+- Unique and Eternal: only their corresponding timed boss.
 
 ## Controls
+- WASD / arrows: move
+- Mouse click / Space: attack
+- Z: SWORDS
+- V: MOBS
+- Drag the Wooden Sword into the bottom-center slot to equip
 
-- `WASD` / arrow keys: move
-- Mouse click / `SPACE`: attack (requires the Wooden Sword to be equipped)
-- `Z`: open/close SWORDS
-- `V`: open/close MOBS
-- Drag the Wooden Sword tile onto the bottom-center slot to equip it
-- Click the equipped slot to unequip it
-- Chat: focus the Canvas chat input and press Enter to send
-- Top-right `×`: return to the main menu
-- `RESTART`: respawn at Common; living monsters remain in the world
-- `BACK`: return to the main menu
+## Online
+The existing Supabase Realtime layer synchronizes presence, positions and chat when `config.js` contains the Project URL and Publishable key. Monster simulation and combat are still local; a shared authoritative game-room server is required for shared monster HP, attacks and drops.
 
-## Local save behavior
-
-The game stores the save in this browser's local storage. The v0.7.0 map migration retains level, XP, kills, inventory, unlocked MOBS and monster HP, relocating saved monsters into the new biome layout and returning the player to the Common spawn. The game does not leave a corpse after death.
-
-Incognito/private windows and other browsers have separate local storage. They do not share a local save.
-
-## Enable online players and chat
-
-The client uses Supabase Realtime. Players connected to the same configured room can see each other's player markers and exchange chat messages. Presence is used for online membership; Broadcast is used for position updates and chat.
-
-1. Create a Supabase project.
-2. In the project dashboard, open **Connect** and copy the **Project URL** and **Publishable key**.
-3. Open `config.js` and replace the placeholder URL and publishable key.
-4. Deploy the updated files to Vercel.
-5. Open the deployed site in two browser profiles. Both should show `ONLINE` and see each other if the same Supabase room is configured.
-
-Only use the browser-safe **publishable** key in `config.js`. Never put a Supabase secret key or service-role key in client code.
-
-### Current online scope
-
-This online layer synchronizes player presence, positions and chat. Monster movement, monster HP, sword hits, drops and player damage are still simulated separately in each browser. A later authoritative game-room server is needed before players can fight the exact same monsters or pick up the same drops together.
-
-## Canvas and security note
-
-All visible in-game UI is drawn on the Canvas so it is not ordinary HTML button/text markup. A Canvas is not a security boundary: users can still change client JavaScript through browser Developer Tools. Real anti-cheat requires validating movement, damage, inventory, monster health and drops on a trusted server.
-
-## Deploy to Vercel
-
-1. Replace the files in the root of your GitHub repository with the five files in this folder.
-2. Push the changes to GitHub.
-3. Vercel should automatically deploy the new commit.
-4. Refresh the deployed site with `Ctrl + F5`.
-
-No build command is required. This is a static HTML/CSS/JavaScript project.
+## Deploy
+Replace the repository files with the five files in this package and push to GitHub. Vercel should deploy automatically. Refresh with Ctrl+F5.
