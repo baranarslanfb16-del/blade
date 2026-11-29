@@ -46,7 +46,7 @@
 
 
   <main id="game-screen" class="game-screen" hidden>
-    <canvas id="game-canvas" aria-label="BLADE.IO garden game. Use WASD to move, Z for swords, V for mobs, and click to attack."></canvas>
+    <canvas id="game-canvas" aria-label="BLADE.IO garden game. Use WASD to move, Z for weapons, V for mobs, C for crafting, and click to attack."></canvas>
 
     <div class="game-hud">
       <section class="hud-player">
@@ -62,12 +62,12 @@
 
     <div class="inventory-dock">
       <section id="swords-panel" class="inventory-panel swords-panel" hidden aria-label="Weaponry inventory">
-        <div class="inventory-heading"><strong>🗡️ WEAPONRY</strong><span>INVENTORY</span><button id="swords-close" type="button" aria-label="Close swords">×</button></div>
+        <div class="inventory-heading"><strong>🗡️ WEAPONS</strong><span>INVENTORY</span><button id="swords-close" type="button" aria-label="Close swords">×</button></div>
         <div id="inventory-grid" class="inventory-grid" aria-label="Unequipped swords"></div>
         <p id="inventory-empty" class="inventory-empty" hidden>No swords in your inventory.</p>
       </section>
       <button id="swords-toggle" class="inventory-toggle" type="button" aria-expanded="false" aria-controls="swords-panel">
-        <span aria-hidden="true">⚔️</span> WEAPONRY <kbd>Z</kbd>
+        <span aria-hidden="true">⚔️</span> WEAPONS <kbd>Z</kbd>
       </button>
       <section id="mobs-panel" class="inventory-panel mobs-panel" hidden aria-label="Monster collection">
         <div class="inventory-heading"><strong>👾 MOBS</strong><span>DISCOVERIES</span><button id="mobs-close" type="button" aria-label="Close mobs">×</button></div>

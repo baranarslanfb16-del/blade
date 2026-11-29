@@ -241,6 +241,69 @@ function normalizeInventory(rawInventory, oldEquippedSwordId = null, oldSaveVers
 
 // Entries are [sword rarity tier, relative drop weight]. Weights are normalized at roll time,
 // preserving the user's intended proportions when a supplied total is slightly below/above 100.
+const BEE_STINGER_CRAFT_RULES = {
+  0: { nextTier: 1, chance: 0.64 },
+  1: { nextTier: 2, chance: 0.32 },
+  2: { nextTier: 3, chance: 0.16 },
+  3: { nextTier: 4, chance: 0.08 },
+  4: { nextTier: 5, chance: 0.04 },
+  5: { nextTier: 6, chance: 0.02 },
+  6: { nextTier: 7, chance: 0.01 },
+  7: { nextTier: 9, chance: 0.0001 } // Super -> Eternal, 0.01%; Unique uses a future special forge.
+};
+function swordTierIndex(swordId) {
+  const sword = getSwordDefinition(swordId);
+  return sword?.type === 'bee-stinger' ? sword.tierIndex : -1;
+}
+function getCraftRecipe(swordIds = canvasUi.craftSlots) {
+  if (!Array.isArray(swordIds) || swordIds.length !== 5 || swordIds.some(id => !id) || swordIds.some(id => id !== swordIds[0])) return null;
+  const tier = swordTierIndex(swordIds[0]);
+  const rule = BEE_STINGER_CRAFT_RULES[tier];
+  if (!rule) return null;
+  return { inputId: swordIds[0], inputTier: tier, outputId: BEE_SWORDS[rule.nextTier].id, outputTier: rule.nextTier, chance: rule.chance };
+}
+function addCraftIngredient(swordId) {
+  if (!game || canvasUi.craftSlots.length !== 5) return;
+  const tier = swordTierIndex(swordId);
+  if (tier < 0 || !BEE_STINGER_CRAFT_RULES[tier]) { canvasUi.craftNotice = 'THIS WEAPON CANNOT BE CRAFTED'; return; }
+  const selected = canvasUi.craftSlots.filter(Boolean);
+  if (selected.length && selected[0] !== swordId) { canvasUi.craftNotice = 'USE FIVE IDENTICAL STINGERS'; return; }
+  const stack = game.inventory.find(item => item.id === swordId);
+  const alreadySelected = selected.filter(id => id === swordId).length;
+  if (!stack || stack.count <= alreadySelected) { canvasUi.craftNotice = 'NOT ENOUGH STINGERS'; return; }
+  const emptyIndex = canvasUi.craftSlots.findIndex(id => !id);
+  if (emptyIndex < 0) { canvasUi.craftNotice = 'FIVE ITEMS ARE ALREADY SELECTED'; return; }
+  canvasUi.craftSlots[emptyIndex] = swordId;
+  canvasUi.craftNotice = `${alreadySelected + 1}/5 STINGERS SELECTED`;
+}
+function removeCraftIngredient(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= 5) return;
+  canvasUi.craftSlots[index] = null;
+  canvasUi.craftNotice = 'INGREDIENT RETURNED TO WEAPONS';
+}
+function attemptBeeStingerCraft() {
+  if (!game) return;
+  const recipe = getCraftRecipe();
+  if (!recipe) { canvasUi.craftNotice = 'SELECT FIVE IDENTICAL STINGERS'; return; }
+  const stack = game.inventory.find(item => item.id === recipe.inputId);
+  if (!stack || stack.count < 5) { canvasUi.craftNotice = 'NOT ENOUGH STINGERS'; return; }
+  const success = Math.random() < recipe.chance;
+  if (success) {
+    stack.count -= 5;
+    addSwordStack(recipe.outputId, 1);
+    canvasUi.craftNotice = `SUCCESS! ${BEE_SWORDS[recipe.outputTier].name.toUpperCase()} CREATED`;
+  } else {
+    // Florr-style failed attempts destroy 1–4 of the five selected ingredients.
+    const lost = 1 + Math.floor(Math.random() * 4);
+    stack.count -= lost;
+    canvasUi.craftNotice = `FAILED — ${lost} STINGER${lost === 1 ? '' : 'S'} LOST`;
+  }
+  if (stack.count <= 0) game.inventory = game.inventory.filter(item => item.count > 0);
+  canvasUi.craftSlots = Array(5).fill(null);
+  renderInventory();
+  persistGame();
+}
+
 const BEE_SWORD_DROP_TABLES = {
   0: [[0, 100]],
   1: [[0, 70], [1, 30]],
@@ -432,7 +495,7 @@ function persistGame() {
   if (!game) return;
   try {
     const save = {
-      version: 5,
+      version: 6,
       mapVersion: MAP_VERSION,
       name: game.name,
       player: { ...game.player, hitFlash: 0, swing: 0 },
@@ -696,26 +759,168 @@ function addChat(text, type = 'normal', fromNetwork = false) {
   if (type === 'boss' && !fromNetwork) sendNetworkEvent('announcement', { text });
 }
 
-function drawBeeStingerSwordIconOn(context, size, color) {
-  const center = size / 2;
-  context.save(); context.translate(center, center); context.rotate(-Math.PI / 4);
-  context.shadowColor = color; context.shadowBlur = Math.max(2, size * .12);
-  const blade = context.createLinearGradient(0, -size * .43, 0, size * .22);
-  blade.addColorStop(0, '#fff9df'); blade.addColorStop(.35, color); blade.addColorStop(1, '#6c5638');
-  context.fillStyle = blade; context.strokeStyle = '#fff4d1'; context.lineWidth = Math.max(1.2, size * .035);
+function drawBeeStingerSwordLocal(context, length, sword) {
+  const tier = Math.max(0, Math.min(9, Number(sword?.tierIndex) || 0));
+  const rarityColor = sword?.color || RARITIES[tier].color;
+  const scale = length / 64;
+  context.save();
+  context.scale(scale, scale);
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  context.shadowColor = rarityColor;
+  context.shadowBlur = tier >= 6 ? 13 : tier >= 3 ? 8 : 3;
+
+  // Hilt: a compact dark bee-shell handle with golden grip rings.
+  context.fillStyle = '#362216';
+  context.strokeStyle = '#120e0a';
+  context.lineWidth = 1.6;
   context.beginPath();
-  context.moveTo(0, -size * .48);
-  context.quadraticCurveTo(size * .13, -size * .24, size * .055, size * .12);
-  context.lineTo(0, size * .23);
-  context.lineTo(-size * .055, size * .12);
-  context.quadraticCurveTo(-size * .13, -size * .24, 0, -size * .48);
-  context.closePath(); context.fill(); context.stroke();
+  context.moveTo(-14, -4.2); context.quadraticCurveTo(-5, -6, 8, -3.4);
+  context.lineTo(9, 3.4); context.quadraticCurveTo(-5, 6, -14, 4.2); context.closePath();
+  context.fill(); context.stroke();
   context.shadowBlur = 0;
-  context.strokeStyle = '#76502d'; context.lineWidth = Math.max(2, size * .09); context.lineCap = 'round';
-  context.beginPath(); context.moveTo(-size * .18, size * .17); context.lineTo(size * .18, size * .17); context.stroke();
-  context.strokeStyle = '#8b5c32'; context.lineWidth = Math.max(2, size * .1);
-  context.beginPath(); context.moveTo(0, size * .18); context.lineTo(0, size * .39); context.stroke();
-  context.fillStyle = '#f5d69a'; context.beginPath(); context.arc(0, size * .42, Math.max(1.5, size * .045), 0, Math.PI * 2); context.fill();
+  context.strokeStyle = tier >= 4 ? rarityColor : '#d49c38';
+  context.lineWidth = 2.4;
+  const gripRings = tier >= 7 ? [-9, -3, 3] : tier >= 3 ? [-8, 1] : [-5];
+  for (const gx of gripRings) {
+    context.beginPath(); context.moveTo(gx, -4.2); context.lineTo(gx + 1.5, 4.2); context.stroke();
+  }
+  context.fillStyle = '#f4d176';
+  context.beginPath(); context.arc(-14, 0, 2.7, 0, Math.PI * 2); context.fill();
+
+  // Wing-shaped guard. Higher tiers grow larger and more angular wings.
+  const wing = tier >= 8 ? 18 : tier >= 5 ? 15 : tier >= 2 ? 12 : 10;
+  context.fillStyle = tier >= 5 ? rarityColor : '#f2d27a';
+  context.strokeStyle = '#392719'; context.lineWidth = 1.4;
+  context.beginPath();
+  context.moveTo(7, -2); context.quadraticCurveTo(2, -wing, 15, -wing - 2);
+  context.quadraticCurveTo(25, -wing + 1, 14, -1); context.closePath(); context.fill(); context.stroke();
+  context.beginPath();
+  context.moveTo(7, 2); context.quadraticCurveTo(2, wing, 15, wing + 2);
+  context.quadraticCurveTo(25, wing - 1, 14, 1); context.closePath(); context.fill(); context.stroke();
+  context.strokeStyle = 'rgba(255,255,255,.76)'; context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(9, -3); context.lineTo(17, -wing + 1);
+  context.moveTo(9, 3); context.lineTo(17, wing - 1);
+  context.stroke();
+
+  // Main abdomen: silhouette width and color profile change by rarity.
+  const belly = [6.2, 6.7, 7.4, 8.2, 8.8, 9.7, 10.5, 11.3, 12.2, 13.2][tier];
+  const tipX = tier >= 8 ? 68 : tier >= 5 ? 66 : 63;
+  const gold = tier >= 6 ? '#ffe58a' : '#f8d35e';
+  const middle = tier >= 8 ? '#d7fbf4' : tier >= 6 ? rarityColor : tier >= 3 ? rarityColor : '#e8a82c';
+  const bodyGradient = context.createLinearGradient(8, -belly, tipX, belly);
+  bodyGradient.addColorStop(0, gold);
+  bodyGradient.addColorStop(.35, middle);
+  bodyGradient.addColorStop(.72, tier >= 5 ? rarityColor : '#e9ad32');
+  bodyGradient.addColorStop(1, tier >= 8 ? '#ecfaff' : '#24180f');
+  context.fillStyle = bodyGradient;
+  context.strokeStyle = '#21170f'; context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(8, -belly * .72);
+  context.quadraticCurveTo(20, -belly * 1.35, 34, -belly);
+  context.quadraticCurveTo(50, -belly * .78, tipX, 0);
+  context.quadraticCurveTo(50, belly * .78, 34, belly);
+  context.quadraticCurveTo(20, belly * 1.35, 8, belly * .72);
+  context.quadraticCurveTo(12, 0, 8, -belly * .72);
+  context.closePath(); context.fill(); context.stroke();
+
+  // Bee abdomen bands become progressively more segmented with rarity.
+  context.save();
+  context.beginPath();
+  context.moveTo(8, -belly * .72);
+  context.quadraticCurveTo(20, -belly * 1.35, 34, -belly);
+  context.quadraticCurveTo(50, -belly * .78, tipX, 0);
+  context.quadraticCurveTo(50, belly * .78, 34, belly);
+  context.quadraticCurveTo(20, belly * 1.35, 8, belly * .72);
+  context.quadraticCurveTo(12, 0, 8, -belly * .72);
+  context.closePath(); context.clip();
+  context.strokeStyle = '#21170f';
+  context.lineWidth = tier >= 7 ? 4.8 : 4;
+  const bands = [
+    [31], [27, 39], [24, 35, 45], [22, 33, 44], [21, 31, 42, 50],
+    [20, 30, 40, 49], [19, 29, 39, 48, 55], [18, 27, 37, 47, 55],
+    [17, 26, 36, 46, 55], [16, 25, 35, 45, 54]
+  ][tier];
+  for (const bx of bands) {
+    context.beginPath(); context.moveTo(bx - 2, -belly * 1.55); context.lineTo(bx + 2, belly * 1.55); context.stroke();
+  }
+  context.strokeStyle = '#fff4be'; context.globalAlpha = .92; context.lineWidth = tier >= 6 ? 2.2 : 1.3;
+  context.beginPath(); context.moveTo(13, -belly * .28); context.quadraticCurveTo(35, -belly * .9, tipX - 7, -1); context.stroke();
+  context.restore();
+
+  // Tier-specific barbs and fins make the ten weapons visibly different in every view.
+  context.strokeStyle = rarityColor;
+  context.fillStyle = rarityColor;
+  if (tier === 1) {
+    context.beginPath(); context.moveTo(35, -6); context.lineTo(40, -13); context.lineTo(43, -5); context.fill();
+  } else if (tier === 2) {
+    context.beginPath(); context.moveTo(29, -7); context.lineTo(35, -16); context.lineTo(39, -6); context.fill();
+    context.beginPath(); context.moveTo(29, 7); context.lineTo(35, 16); context.lineTo(39, 6); context.fill();
+  } else if (tier === 3) {
+    context.lineWidth = 2.4;
+    context.beginPath(); context.moveTo(23, -8); context.lineTo(28, -17); context.lineTo(34, -8);
+    context.moveTo(23, 8); context.lineTo(28, 17); context.lineTo(34, 8); context.stroke();
+  } else if (tier === 4) {
+    context.lineWidth = 3;
+    context.beginPath(); context.moveTo(29, -8); context.lineTo(38, -19); context.lineTo(42, -7);
+    context.moveTo(29, 8); context.lineTo(38, 19); context.lineTo(42, 7); context.stroke();
+    context.beginPath(); context.arc(48, 0, 3.2, 0, Math.PI * 2); context.fill();
+  } else if (tier === 5) {
+    context.lineWidth = 3.2;
+    context.beginPath(); context.moveTo(19, -9); context.lineTo(25, -21); context.lineTo(31, -8);
+    context.moveTo(19, 9); context.lineTo(25, 21); context.lineTo(31, 8);
+    context.moveTo(42, -7); context.lineTo(48, -16); context.lineTo(51, -5); context.stroke();
+  } else if (tier === 6) {
+    context.lineWidth = 2.8;
+    context.beginPath(); context.moveTo(18, -9); context.lineTo(25, -23); context.lineTo(31, -9);
+    context.moveTo(18, 9); context.lineTo(25, 23); context.lineTo(31, 9);
+    context.moveTo(39, -8); context.lineTo(45, -18); context.lineTo(50, -6);
+    context.moveTo(39, 8); context.lineTo(45, 18); context.lineTo(50, 6); context.stroke();
+    context.fillStyle = '#fff7c5'; context.beginPath(); context.arc(34, 0, 3.2, 0, Math.PI * 2); context.fill();
+  } else if (tier === 7) {
+    context.lineWidth = 3.2;
+    context.beginPath(); context.moveTo(17, -10); context.lineTo(24, -25); context.lineTo(31, -9);
+    context.moveTo(17, 10); context.lineTo(24, 25); context.lineTo(31, 9);
+    context.moveTo(39, -8); context.lineTo(46, -21); context.lineTo(51, -6);
+    context.moveTo(39, 8); context.lineTo(46, 21); context.lineTo(51, 6); context.stroke();
+    context.fillStyle = '#fff0ff'; context.beginPath(); context.arc(36, 0, 4, 0, Math.PI * 2); context.fill();
+  } else if (tier === 8) {
+    // Unique splits into two hooked stingers.
+    context.lineWidth = 3.5;
+    context.beginPath(); context.moveTo(51, 0); context.quadraticCurveTo(63, -10, 72, -15);
+    context.moveTo(51, 0); context.quadraticCurveTo(63, 10, 72, 15); context.stroke();
+    context.fillStyle = '#eaffff'; context.beginPath(); context.arc(35, 0, 4.2, 0, Math.PI * 2); context.fill();
+  } else if (tier === 9) {
+    // Eternal has a crystalline triple needle crown and a halo ridge.
+    context.lineWidth = 3.4;
+    context.beginPath(); context.moveTo(49, 0); context.lineTo(65, -17); context.lineTo(72, -19);
+    context.moveTo(49, 0); context.lineTo(72, 0);
+    context.moveTo(49, 0); context.lineTo(65, 17); context.lineTo(72, 19); context.stroke();
+    context.strokeStyle = '#fff'; context.lineWidth = 1.3;
+    context.beginPath(); context.ellipse(34, 0, 18, 17, 0, -.8, .8); context.stroke();
+    context.fillStyle = '#fff'; context.beginPath(); context.arc(34, 0, 4.8, 0, Math.PI * 2); context.fill();
+  }
+
+  // The actual hooked stinger tip remains visible on Common through Super.
+  if (tier <= 7) {
+    context.fillStyle = tier >= 6 ? '#fff4a7' : '#21170f';
+    context.strokeStyle = '#120e0a'; context.lineWidth = 1.2;
+    context.beginPath();
+    context.moveTo(52, -4.3); context.quadraticCurveTo(63, -2, 69, 0);
+    context.quadraticCurveTo(61, 1.1, 57, 5.2);
+    context.quadraticCurveTo(58, 1.5, 52, 1.2); context.closePath(); context.fill(); context.stroke();
+  }
+  context.restore();
+}
+
+function drawBeeStingerSwordIconOn(context, size, sword) {
+  context.save();
+  context.translate(size / 2, size / 2);
+  context.rotate(-Math.PI / 2);
+  // Center the whole hilt-to-stinger silhouette, not just the hilt pivot.
+  context.translate(-29, 0);
+  drawBeeStingerSwordLocal(context, size * .62, sword);
   context.restore();
 }
 function drawSwordIconOn(context, size, color = '#c99b60') {
@@ -850,6 +1055,17 @@ function renderMobCollection() {
 }
 
 function toggleInventory(which) {
+  if (which === 'craft') {
+    const opening = !canvasUi.craftOpen;
+    canvasUi.craftOpen = opening;
+    swordsPanel.hidden = true;
+    mobsPanel.hidden = true;
+    document.querySelector('#swords-toggle').setAttribute('aria-expanded', 'false');
+    document.querySelector('#mobs-toggle').setAttribute('aria-expanded', 'false');
+    if (!opening) canvasUi.craftNotice = '';
+    return;
+  }
+  canvasUi.craftOpen = false;
   const showSwords = which === 'swords';
   const panel = showSwords ? swordsPanel : mobsPanel;
   const other = showSwords ? mobsPanel : swordsPanel;
@@ -1324,6 +1540,8 @@ function update(dt) {
   player.attackCooldown = Math.max(0, player.attackCooldown - dt);
   player.swing = Math.max(0, player.swing - dt);
   player.hitFlash = Math.max(0, player.hitFlash - dt);
+  player.regenTimer = (player.regenTimer || 0) + dt;
+  if (player.regenTimer >= 20) { player.regenTimer %= 20; if (player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 3); }
   player.invulnerable = Math.max(0, player.invulnerable - dt);
 
   let mx = 0;
@@ -1487,7 +1705,6 @@ function update(dt) {
       if (Math.hypot(drop.x - player.x, drop.y - player.y) <= player.radius + 30) {
         addSwordStack(drop.swordId, drop.count || 1);
         const sword = getSwordDefinition(drop.swordId);
-        addChat(`${sword?.name || 'Bee Stinger'} x${drop.count || 1} collected!`, 'boss');
         persistGame();
       } else remainingDrops.push(drop);
     }
@@ -1910,25 +2127,29 @@ function drawPlayer(cameraX, cameraY) {
     }
 
     ctx.translate(10, 0);
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = '#9b6b3d';
-    ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(52, 0); ctx.stroke();
-    ctx.fillStyle = '#d8d1bc';
-    ctx.beginPath(); ctx.moveTo(23, -5); ctx.lineTo(57, 0); ctx.lineTo(23, 5); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#ead7a8';
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(18, -10); ctx.lineTo(18, 10); ctx.stroke();
+    const heldSword = getSwordDefinition(game.equippedSwordId);
+    if (heldSword?.type === 'bee-stinger') {
+      drawBeeStingerSwordLocal(ctx, 57, heldSword);
+    } else {
+      // Original Wooden Sword remains visually distinct from Bee Stingers.
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#9b6b3d'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(35, 0); ctx.stroke();
+      ctx.fillStyle = '#d8d1bc';
+      ctx.beginPath(); ctx.moveTo(35, -5); ctx.lineTo(51, 0); ctx.lineTo(35, 5); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ead7a8'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(7, -10); ctx.lineTo(7, 10); ctx.stroke();
+    }
 
-    // A small rounded hand grips the hilt; it follows only the weapon.
-    const hand = ctx.createRadialGradient(16, -3, 1, 19, 0, 8);
+    // A small rounded hand grips the actual stinger hilt; it follows only the weapon.
+    const hand = ctx.createRadialGradient(0, -3, 1, 0, 0, 8);
     hand.addColorStop(0, hit ? '#fff' : '#e8f4d9');
     hand.addColorStop(.72, hit ? '#eee' : '#8bc6a7');
     hand.addColorStop(1, hit ? '#ccc' : '#376d5e');
     ctx.fillStyle = hand;
     ctx.strokeStyle = hit ? '#fff' : '#d7f4df';
     ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(19, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
   ctx.restore();
@@ -1947,15 +2168,27 @@ function drawRemotePlayer(remote, cameraX, cameraY) {
   const point = worldToScreen(remote.x, remote.y, cameraX, cameraY);
   ctx.save();
   ctx.translate(point.x, point.y);
-  ctx.rotate(remote.facing || 0);
-  drawClassicAvatarBody(ctx, 19, false, Boolean(remote.equippedSwordId), 0);
+  drawClassicAvatarBody(ctx, 19, false, false, 0);
+  const remoteSword = getSwordDefinition(remote.equippedSwordId);
+  if (remoteSword) {
+    ctx.save();
+    ctx.rotate(remote.facing || 0);
+    ctx.translate(10, 0);
+    if (remoteSword.type === 'bee-stinger') drawBeeStingerSwordLocal(ctx, 57, remoteSword);
+    else drawSwordIconAt(ctx, 25, 0, 34, remoteSword);
+    const remoteHand = ctx.createRadialGradient(0, -3, 1, 0, 0, 8);
+    remoteHand.addColorStop(0, '#e8f4d9'); remoteHand.addColorStop(.72, '#8bc6a7'); remoteHand.addColorStop(1, '#376d5e');
+    ctx.fillStyle = remoteHand; ctx.strokeStyle = '#d7f4df'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
   ctx.restore();
   ctx.save();
   ctx.textAlign = 'center';
   ctx.font = '800 10px Inter, sans-serif';
   ctx.fillStyle = '#e6f6ea';
   ctx.shadowColor = '#111'; ctx.shadowBlur = 5;
-  ctx.fillText(`${remote.name} · LVL ${remote.level}`, point.x, point.y - 31);
+  ctx.fillText(remote.name, point.x, point.y - 31);
   ctx.restore();
 }
 
@@ -2054,15 +2287,25 @@ function drawDroppedSwords(cameraX, cameraY) {
   if (!game.droppedSwords?.length) return;
   for (const drop of game.droppedSwords) {
     const point = worldToScreen(drop.x, drop.y, cameraX, cameraY);
-    if (point.x < -55 || point.x > window.innerWidth + 55 || point.y < -55 || point.y > window.innerHeight + 55) continue;
+    if (point.x < -65 || point.x > window.innerWidth + 65 || point.y < -72 || point.y > window.innerHeight + 72) continue;
     const sword = getSwordDefinition(drop.swordId);
     if (!sword) continue;
-    const pulse = 1 + Math.sin(game.elapsed * 4 + (drop.bob || 0)) * .08;
-    ctx.save(); ctx.globalAlpha = .95; ctx.shadowColor = sword.color; ctx.shadowBlur = 10;
-    ctx.strokeStyle = sword.color; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(point.x, point.y, 17 * pulse, 0, Math.PI * 2); ctx.stroke();
-    drawSwordIconAt(ctx, point.x, point.y, 31, sword);
-    if ((drop.count || 1) > 1) { ctx.shadowBlur = 0; canvasText(`${drop.count}x`, point.x + 15, point.y - 13, 8, '#fff', 900, 'center'); }
+    const pulse = 1 + Math.sin(game.elapsed * 4 + (drop.bob || 0)) * .035;
+    const cardW = 86, cardH = 72;
+    ctx.save();
+    ctx.globalAlpha = .97;
+    ctx.shadowColor = sword.color; ctx.shadowBlur = 10;
+    ctx.fillStyle = 'rgba(13,20,14,.94)'; ctx.strokeStyle = sword.color; ctx.lineWidth = 1.6;
+    roundedRect(ctx, point.x - cardW / 2, point.y - cardH / 2, cardW, cardH, 8); ctx.fill(); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.save(); ctx.translate(point.x, point.y - 13); ctx.scale(pulse, pulse);
+    drawSwordIconAt(ctx, 0, 0, 48, sword); ctx.restore();
+    canvasText('BEE STINGER', point.x, point.y + 22, 6.2, '#f7f7ee', 900, 'center');
+    canvasText(sword.rarity.toUpperCase(), point.x, point.y + 31, 5.8, sword.color, 900, 'center');
+    if ((drop.count || 1) > 1) {
+      ctx.fillStyle = '#fff'; roundedRect(ctx, point.x + 17, point.y - 25, 21, 12, 4); ctx.fill();
+      canvasText(`${drop.count}x`, point.x + 27.5, point.y - 16, 6, '#172018', 900, 'center');
+    }
     ctx.restore();
   }
 }
@@ -2095,10 +2338,10 @@ function drawLocalPlayerStatus(cameraX, cameraY) {
   ctx.textAlign = 'center';
   ctx.font = '900 9px Inter, sans-serif';
   ctx.fillStyle = '#d9f5c6'; ctx.shadowColor = '#0b160e'; ctx.shadowBlur = 5;
-  ctx.fillText(`LEVEL ${player.level}`, point.x, point.y - 43);
   const width = 54, y = point.y + player.radius + 8;
+  ctx.fillText(`LEVEL ${player.level}`, point.x, y - 4);
   ctx.fillStyle = 'rgba(0,0,0,.75)'; roundedRect(ctx, point.x - width / 2, y, width, 7, 4); ctx.fill();
-  ctx.fillStyle = '#e56e79'; roundedRect(ctx, point.x - width / 2 + 1, y + 1, (width - 2) * Math.max(0, player.hp / player.maxHp), 5, 3); ctx.fill();
+  if (player.hp < player.maxHp) { ctx.fillStyle = '#67d77b'; roundedRect(ctx, point.x - width / 2 + 1, y + 1, (width - 2) * Math.max(0, player.hp / player.maxHp), 5, 3); ctx.fill(); }
   ctx.restore();
 }
 
@@ -2119,7 +2362,7 @@ function updateHud(force = false) {
   chatOnlineCount.textContent = networkReady ? `${remotePlayers.size + 1} ONLINE` : 'LOCAL';
 }
 
-const canvasUi = { hits: [], chatFocused: false, hoverKey: null, pressedKey: null, drag: null };
+const canvasUi = { hits: [], chatFocused: false, hoverKey: null, pressedKey: null, drag: null, craftOpen: false, craftSlots: Array(5).fill(null), craftNotice: '' };
 
 function uiHit(id, x, y, width, height, extra = {}) {
   canvasUi.hits.push({ id, x, y, width, height, key: extra.key || id, ...extra });
@@ -2160,21 +2403,26 @@ function canvasButton(text, x, y, width, height, id, accent = false, danger = fa
   let fill = accent ? 'rgba(169,223,133,.18)' : 'rgba(8,17,11,.88)';
   let stroke = accent ? 'rgba(169,223,133,.62)' : 'rgba(189,222,185,.24)';
   let textColor = accent ? '#d7f6c7' : '#e8f2e3';
+  const palette = id === 'swords' ? { base: '#174b7d', hover: '#236aa9', press: '#0d365e', edge: '#73baff' }
+    : id === 'mobs' ? { base: '#77621c', hover: '#9b8023', press: '#51420f', edge: '#f4d76d' }
+    : (id === 'craft' || id === 'craft-submit') ? { base: '#70452b', hover: '#96613a', press: '#4b2d1c', edge: '#d5a879' } : null;
   if (danger) {
     fill = pressed ? 'rgba(135,25,32,.98)' : hover ? 'rgba(205,53,62,.96)' : 'rgba(112,29,35,.90)';
     stroke = hover || pressed ? '#ff9a9f' : 'rgba(236,105,112,.62)';
     textColor = '#fff4f4';
+  } else if (palette) {
+    fill = pressed ? palette.press : hover ? palette.hover : palette.base;
+    stroke = hover || pressed ? '#ffffff' : palette.edge;
+    textColor = '#ffffff';
   } else if (pressed) {
     fill = accent ? 'rgba(123,185,92,.42)' : 'rgba(46,76,49,.98)';
-    stroke = '#c8edb5';
-    textColor = '#ffffff';
+    stroke = '#c8edb5'; textColor = '#ffffff';
   } else if (hover) {
     fill = accent ? 'rgba(169,223,133,.32)' : 'rgba(42,72,45,.96)';
-    stroke = '#a9df85';
-    textColor = '#ffffff';
+    stroke = '#a9df85'; textColor = '#ffffff';
   }
   canvasPanel(x, y, width, height, fill, stroke, 7);
-  canvasText(text, x + width / 2, y + height / 2 + fontSize * .34, fontSize, textColor, danger ? 900 : 850, 'center');
+  canvasText(text, x + width / 2, y + height / 2 + fontSize * .34, fontSize, textColor, 850, 'center');
   uiHit(id, x, y, width, height);
 }
 
@@ -2198,7 +2446,7 @@ function drawCanvasHud() {
   canvasText('HEALTH', barX, 35, 7, '#c2d1bc', 900);
   canvasText(`${Math.ceil(game.player.hp)} / ${game.player.maxHp}`, barX + barW, 35, 7, '#dbe6d5', 800, 'right');
   ctx.fillStyle = 'rgba(255,255,255,.13)'; roundedRect(ctx, barX, 40, barW, 6, 4); ctx.fill();
-  ctx.fillStyle = '#e56e79'; roundedRect(ctx, barX, 40, barW * Math.max(0, game.player.hp / game.player.maxHp), 6, 4); ctx.fill();
+  if (game.player.hp < game.player.maxHp) { ctx.fillStyle = '#67d77b'; roundedRect(ctx, barX, 40, barW * Math.max(0, game.player.hp / game.player.maxHp), 6, 4); ctx.fill(); }
   const xpW = Math.max(72, barW - 54);
   canvasText('XP', barX, 61, 7, '#c2d1bc', 900);
   canvasText(`${game.player.xp} / ${game.player.nextXp}`, barX + xpW, 61, 7, '#dbe6d5', 800, 'right');
@@ -2220,13 +2468,15 @@ function drawCanvasHud() {
     // Short landscape screens use a horizontal pair to preserve space above the touch pad.
     const shortScreen = h < 520;
     if (shortScreen) {
-      canvasButton('⚔ WEAPONRY', 14, 96, 88, 34, 'swords', false, false, 8);
-      canvasButton('🐝 MOBS', 108, 96, 82, 34, 'mobs', false, false, 8);
+      canvasButton('⚔ WEAPONS', 8, 96, 86, 34, 'swords', false, false, 7.5);
+      canvasButton('🐝 MOBS', 98, 96, 70, 34, 'mobs', false, false, 7.5);
+      canvasButton('🛠 CRAFT [C]', 172, 96, 86, 34, 'craft', false, false, 7.5);
     } else {
-      canvasButton('⚔ WEAPONRY', 14, 96, 88, 36, 'swords', false, false, 8);
+      canvasButton('⚔ WEAPONS', 14, 96, 92, 36, 'swords', false, false, 8);
       canvasButton('🐝 MOBS', 14, 138, 82, 36, 'mobs', false, false, 8);
+      canvasButton('🛠 CRAFT [C]', 14, 180, 104, 36, 'craft', false, false, 8);
     }
-    const chatX = 14, chatY = shortScreen ? 138 : 182, chatW = 178, chatH = shortScreen ? 54 : 76;
+    const chatX = 14, chatY = shortScreen ? 138 : 222, chatW = 178, chatH = shortScreen ? 54 : 76;
     canvasPanel(chatX, chatY, chatW, chatH, 'rgba(8,17,11,.80)', 'rgba(189,222,185,.16)', 7);
     canvasText('GARDEN CHAT', chatX + 8, chatY + 13, 7, '#b8d6a6', 900);
     const messages = [...chatLines.children].slice(shortScreen ? -1 : -2);
@@ -2264,9 +2514,10 @@ function drawCanvasHud() {
     uiHit('mobile-attack', ax, ay, attackSize, attackSize);
   } else {
     // Desktop: SWORDS and MOBS are stacked above the compact chat panel.
-    const toggleY = h - 222;
-    canvasButton('⚔  WEAPONRY  [Z]', 14, toggleY, 136, 34, 'swords');
+    const toggleY = h - 260;
+    canvasButton('⚔  WEAPONS  [Z]', 14, toggleY, 136, 34, 'swords');
     canvasButton('🐝  MOBS  [V]', 14, toggleY + 40, 136, 34, 'mobs');
+    canvasButton('🛠  CRAFT  [C]', 14, toggleY + 80, 136, 34, 'craft');
     const chatX = 14, chatY = h - 136, chatW = 286, chatH = 118;
     canvasPanel(chatX, chatY, chatW, chatH, 'rgba(8,17,11,.83)', 'rgba(189,222,185,.18)', 8);
     canvasText('GARDEN CHAT', chatX + 10, chatY + 17, 8, '#b8d6a6', 900);
@@ -2291,17 +2542,23 @@ function drawCanvasHud() {
   canvasPanel(slotX, slotY, slotSize, slotSize,
     canvasUi.hoverKey === 'weapon-slot' || (canvasUi.drag && canvasUi.drag.moved) ? 'rgba(33,66,39,.97)' : 'rgba(9,18,12,.90)',
     canvasUi.pressedKey === 'weapon-slot' ? '#ffffff' : (equipped ? equipped.color : 'rgba(190,207,185,.52)'), 10);
-  if (equipped) drawSwordIconAt(ctx, slotX + slotSize / 2, slotY + slotSize / 2, slotSize * .56, equipped);
+  if (equipped) drawSwordIconAt(ctx, slotX + slotSize / 2, slotY + slotSize / 2, slotSize * .72, equipped);
   canvasText('1', slotX + 7, slotY + 12, 8, '#8da18a', 900);
   uiHit('weapon-slot', slotX, slotY, slotSize, slotSize);
 
 
   if (!swordsPanel.hidden) drawCanvasInventoryPanel('swords', w, h, compact);
   if (!mobsPanel.hidden) drawCanvasInventoryPanel('mobs', w, h, compact);
+  if (canvasUi.craftOpen) drawCanvasCraftPanel(w, h, compact);
 
   if (canvasUi.drag) {
     const sword = game.inventory.find(item => item.id === canvasUi.drag.swordId);
-    if (sword) { ctx.save(); ctx.globalAlpha = .9; ctx.shadowColor = sword.color; ctx.shadowBlur = 16; drawSwordIconAt(ctx, pointer.x, pointer.y, 52, sword); ctx.restore(); canvasText('DROP IN SLOT', pointer.x, pointer.y + 38, 8, '#e9f7db', 900, 'center'); }
+    if (sword) {
+      ctx.save(); ctx.globalAlpha = .96; ctx.shadowColor = sword.color; ctx.shadowBlur = 18;
+      drawSwordIconAt(ctx, pointer.x, pointer.y, 62, sword); ctx.restore();
+      const overCard = canvasUi.hoverKey && canvasUi.hoverKey !== canvasUi.drag.key;
+      canvasText(overCard ? 'SWAP WEAPON ORDER' : 'DROP IN SLOT', pointer.x, pointer.y + 42, 8, '#e9f7db', 900, 'center');
+    }
   }
   if (game.dead) drawCanvasDeathScreen(w, h);
   if (isReturningToMenu) drawCanvasLoading(w, h);
@@ -2312,7 +2569,7 @@ function drawSwordIconAt(context, centerX, centerY, size, swordOrColor) {
   const color = sword ? (sword.color || '#c99b60') : (swordOrColor || '#c99b60');
   context.save();
   context.translate(centerX - size / 2, centerY - size / 2);
-  if (sword?.type === 'bee-stinger') drawBeeStingerSwordIconOn(context, size, color);
+  if (sword?.type === 'bee-stinger') drawBeeStingerSwordIconOn(context, size, sword);
   else drawSwordIconOn(context, size, color);
   context.restore();
 }
@@ -2326,55 +2583,63 @@ function drawCanvasTooltip(x, y, width, lines) {
 
 function drawCanvasInventoryPanel(type, w, h, compact) {
   const isSwords = type === 'swords';
-  const width = isSwords ? Math.min(w - 28, compact ? 344 : 420) : Math.min(w - 16, compact ? 760 : 760);
+  const width = isSwords ? Math.min(w - 28, compact ? 352 : 460) : Math.min(w - 16, compact ? 760 : 760);
+  const available = isSwords ? game.inventory.filter(item => item.count > 0) : [];
+  const cols = isSwords ? 4 : MOB_COLLECTION_TIERS.length;
+  const rows = isSwords ? Math.max(1, Math.ceil(available.length / cols)) : 1;
+  const height = isSwords ? Math.min(compact ? h - 150 : 350, 58 + rows * 88) : 126;
   const x = (w - width) / 2;
-  const height = isSwords ? 252 : 126;
-  const y = compact ? Math.max(88, (h - height) / 2) : Math.max(96, h - height - 116);
-  canvasPanel(x, y, width, height, 'rgba(8,17,11,.97)', 'rgba(189,222,185,.36)', 10);
-  canvasText(isSwords ? '⚔  WEAPONRY' : '🐝  BEE COLLECTION', x + 14, y + 23, 11, '#f0f6eb', 900);
-  canvasText(isSwords ? 'DRAG A STINGER TO SLOT 1' : 'DEFEAT BEES TO FILL A SLOT', x + width - 42, y + 22, 7, '#8fa38b', 800, 'right');
+  const y = compact ? Math.max(90, (h - height) / 2) : Math.max(96, h - height - 116);
+  canvasPanel(x, y, width, height, 'rgba(8,17,11,.98)', isSwords ? 'rgba(104,180,244,.62)' : 'rgba(239,208,94,.52)', 10);
+  canvasText(isSwords ? '⚔  WEAPONS' : '🐝  BEE COLLECTION', x + 14, y + 23, 11, '#ffffff', 900);
+  canvasText(isSwords ? 'DRAG TO SLOT OR ANOTHER STACK' : 'DEFEAT BEES TO FILL A SLOT', x + width - 42, y + 22, 7, '#a9b8a3', 800, 'right');
   uiHit('panel-block', x + 2, y + 30, width - 4, height - 32, { key: `${type}-panel` });
   canvasButton('×', x + width - 32, y + 5, 24, 24, `${type}-close`, false, true, 16);
 
   if (isSwords) {
-    const available = game.inventory.filter(item => item.count > 0);
     if (!available.length) {
       canvasText(game.equippedSwordId ? 'Your weapon is equipped in the bottom slot.' : 'No weapons in your inventory.', x + 14, y + 86, 9, '#9bac96', 600);
       return;
     }
-    const cols = Math.min(4, available.length);
-    const gap = 8;
+    const gap = 6;
     const cellW = Math.floor((width - 28 - gap * (cols - 1)) / cols);
     let swordTooltip = null;
     available.slice(0, 12).forEach((sword, index) => {
       const col = index % cols, row = Math.floor(index / cols);
       const cx = x + 14 + col * (cellW + gap);
-      const cy = y + 40 + row * 58;
+      const cy = y + 38 + row * 88;
       const hovered = canvasUi.hoverKey === sword.id;
-      canvasPanel(cx, cy, cellW, 52, hovered ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.045)', sword.color || '#a7aaa3', 8);
-      const iconSize = Math.min(42, cellW * .66);
-      drawSwordIconAt(ctx, cx + cellW / 2, cy + 26, iconSize, sword);
-      canvasText(`${sword.count}x`, cx + cellW - 5, cy + 11, 8, '#f5f8ed', 900, 'right');
-      uiHit('sword-item', cx, cy, cellW, 52, { swordId: sword.id, key: sword.id });
+      canvasPanel(cx, cy, cellW, 82, hovered ? 'rgba(255,255,255,.17)' : 'rgba(255,255,255,.045)', sword.color || '#a7aaa3', 7);
+      // Large, individual stinger sprite with clear title and rarity below it.
+      drawSwordIconAt(ctx, cx + cellW / 2, cy + 31, Math.min(54, cellW * .68), sword);
+      ctx.fillStyle = 'rgba(0,0,0,.76)'; roundedRect(ctx, cx + cellW - 29, cy + 3, 25, 13, 4); ctx.fill();
+      canvasText(`${sword.count}x`, cx + cellW - 16.5, cy + 12.5, 7, '#fff', 900, 'center');
+      canvasText('BEE STINGER', cx + cellW / 2, cy + 66, 6.7, '#ffffff', 900, 'center');
+      canvasText(sword.rarity.toUpperCase(), cx + cellW / 2, cy + 76, 6.2, sword.color, 900, 'center');
+      uiHit('sword-item', cx, cy, cellW, 82, { swordId: sword.id, key: sword.id });
       if (hovered) swordTooltip = { sword, cx, cy, cellW };
     });
     if (swordTooltip) {
-      const tipW = 112;
+      const tipW = 126;
       const tipX = Math.max(8, Math.min(w - tipW - 8, swordTooltip.cx + swordTooltip.cellW / 2 - tipW / 2));
-      const tipY = Math.min(h - 32, swordTooltip.cy + 54);
-      drawCanvasTooltip(tipX, tipY, tipW, [{ text: `Damage: ${swordTooltip.sword.damage}`, color: '#ff696f' }]);
+      const tipY = Math.max(58, Math.min(h - 38, swordTooltip.cy + 69));
+      drawCanvasTooltip(tipX, tipY, tipW, [
+        { text: swordTooltip.sword.name, color: '#fff' },
+        { text: `Damage: ${swordTooltip.sword.damage}`, color: '#ff696f' },
+        { text: `Rarity: ${swordTooltip.sword.rarity}`, color: swordTooltip.sword.color }
+      ]);
     }
     return;
   }
 
   const tiers = MOB_COLLECTION_TIERS;
-  const cols = tiers.length; // Keep every Bee rarity in a single horizontal row.
-  const gap = 3;
-  const cellW = (width - 24 - gap * (cols - 1)) / cols;
+  const mobCols = tiers.length;
+  const mobGap = 3;
+  const cellW = (width - 24 - mobGap * (mobCols - 1)) / mobCols;
   let mobTooltip = null;
   tiers.forEach((tierIndex, itemIndex) => {
     const rarity = RARITIES[tierIndex];
-    const cx = x + 12 + itemIndex * (cellW + gap);
+    const cx = x + 12 + itemIndex * (cellW + mobGap);
     const cellY = y + 39;
     const cellH = 75;
     const kills = game.killCounts[tierIndex] || 0;
@@ -2394,7 +2659,6 @@ function drawCanvasInventoryPanel(type, w, h, compact) {
       uiHit('mob-empty', cx, cellY, cellW, cellH, { key: `bee-${tierIndex}`, tierIndex });
     }
   });
-
   if (mobTooltip) {
     const tipW = 142;
     let tipX = mobTooltip.cx + cellW / 2 - tipW / 2;
@@ -2405,6 +2669,81 @@ function drawCanvasInventoryPanel(type, w, h, compact) {
       { text: `Body Damage: ${numberFormat.format(mobTooltip.rarity.damage)}`, color: '#ff696f' }
     ]);
   }
+}
+
+function drawCanvasCraftPanel(w, h, compact) {
+  const width = Math.min(w - 16, compact ? 440 : 650);
+  const height = compact ? Math.min(h - 112, 356) : 320;
+  const x = (w - width) / 2;
+  const y = Math.max(54, (h - height) / 2);
+  canvasPanel(x, y, width, height, 'rgba(15,20,16,.985)', 'rgba(205,157,111,.74)', 11);
+  canvasText('🛠  CRAFT', x + 14, y + 24, 12, '#fff', 900);
+  canvasText('FIVE IDENTICAL BEE STINGERS', x + width - 42, y + 23, 7, '#c5ad91', 800, 'right');
+  uiHit('panel-block', x + 2, y + 30, width - 4, height - 32, { key: 'craft-panel-block' });
+  canvasButton('×', x + width - 32, y + 5, 24, 24, 'craft-close', false, true, 16);
+
+  const slotSize = compact ? 33 : 48;
+  const gap = compact ? 3 : 6;
+  const slotsWidth = 5 * slotSize + 4 * gap;
+  const craftButtonWidth = compact ? 57 : 75;
+  const previewWidth = Math.max(compact ? 62 : 82, width - (12 + slotsWidth + 8 + craftButtonWidth + 8 + 12 + 12));
+  const slotX = x + 12;
+  const slotY = y + 52;
+  canvasText('INPUT', slotX, slotY - 8, 6.5, '#cab59d', 900);
+  for (let i = 0; i < 5; i++) {
+    const sx = slotX + i * (slotSize + gap);
+    const id = canvasUi.craftSlots[i];
+    const sword = id ? getSwordDefinition(id) : null;
+    const hovered = canvasUi.hoverKey === `craft-slot-${i}`;
+    canvasPanel(sx, slotY, slotSize, slotSize, hovered ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,.035)', sword ? sword.color : 'rgba(214,191,164,.44)', 6);
+    if (sword) drawSwordIconAt(ctx, sx + slotSize / 2, slotY + slotSize / 2, slotSize * .88, sword);
+    else canvasText(String(i + 1), sx + slotSize / 2, slotY + slotSize / 2 + 3, 8, '#746555', 800, 'center');
+    uiHit('craft-slot', sx, slotY, slotSize, slotSize, { index: i, key: `craft-slot-${i}` });
+  }
+
+  const recipe = getCraftRecipe();
+  const craftX = slotX + slotsWidth + 8;
+  canvasButton('CRAFT', craftX, slotY + 2, craftButtonWidth, slotSize - 4, 'craft-submit', Boolean(recipe), false, compact ? 8 : 9);
+  const previewX = craftX + craftButtonWidth + 8;
+  const outSword = recipe ? getSwordDefinition(recipe.outputId) : null;
+  const outColor = outSword ? outSword.color : '#6e766b';
+  const outW = Math.max(54, x + width - 12 - previewX);
+  canvasPanel(previewX, slotY - 2, outW, slotSize + 4, 'rgba(255,255,255,.035)', outColor, 6);
+  if (outSword) {
+    drawSwordIconAt(ctx, previewX + outW / 2, slotY + slotSize / 2 - 4, Math.min(46, slotSize * .9), outSword);
+    canvasText(`${(recipe.chance * 100).toFixed(recipe.chance < .001 ? 3 : recipe.chance < .01 ? 2 : recipe.chance < .1 ? 1 : 0)}%`, previewX + outW / 2, slotY + slotSize - 1, 6.5, outColor, 900, 'center');
+  } else {
+    canvasText('?', previewX + outW / 2, slotY + slotSize / 2 + 5, 17, '#9a8b77', 900, 'center');
+    canvasText('OUTPUT', previewX + outW / 2, slotY + slotSize + 10, 5.5, '#9a8b77', 800, 'center');
+  }
+  if (recipe && outSword) canvasText(outSword.rarity.toUpperCase(), previewX + outW / 2, slotY + slotSize + 12, 6, outColor, 900, 'center');
+
+  const notice = canvasUi.craftNotice || (recipe ? `READY: ${outSword.name.toUpperCase()} · ${(recipe.chance * 100).toFixed(recipe.chance < .001 ? 3 : recipe.chance < .01 ? 2 : recipe.chance < .1 ? 1 : 0)}% CHANCE` : 'SELECT FIVE OF THE SAME STINGER BELOW');
+  canvasText(notice.slice(0, 72), x + 12, y + 111, 7, '#e7d8c7', 800);
+  canvasText('AVAILABLE WEAPONS — CLICK ONE TO ADD IT TO THE NEXT EMPTY SLOT', x + 12, y + 132, 6.5, '#baa68f', 800);
+
+  const available = game.inventory.filter(item => item.count > 0);
+  const listY = y + 142;
+  const listCols = compact ? 4 : 6;
+  const listGap = 5;
+  const cardW = Math.floor((width - 24 - listGap * (listCols - 1)) / listCols);
+  const cardH = compact ? 55 : 56;
+  available.slice(0, 18).forEach((sword, index) => {
+    const col = index % listCols, row = Math.floor(index / listCols);
+    const cx = x + 12 + col * (cardW + listGap);
+    const cy = listY + row * (cardH + 5);
+    const selected = canvasUi.craftSlots.filter(id => id === sword.id).length;
+    const freeCount = Math.max(0, sword.count - selected);
+    const hovered = canvasUi.hoverKey === `craft-add-${sword.id}`;
+    canvasPanel(cx, cy, cardW, cardH, freeCount > 0 ? (hovered ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,.04)') : 'rgba(0,0,0,.24)', freeCount > 0 ? sword.color : 'rgba(150,150,150,.18)', 6);
+    drawSwordIconAt(ctx, cx + 18, cy + 22, 39, sword);
+    canvasText(`${freeCount}x`, cx + cardW - 5, cy + 12, 7, freeCount > 0 ? '#fff' : '#697166', 900, 'right');
+    canvasText('BEE STINGER', cx + cardW / 2, cy + 43, 5.6, '#fff', 900, 'center');
+    canvasText(sword.rarity.toUpperCase(), cx + cardW / 2, cy + 51, 5.4, sword.color, 900, 'center');
+    uiHit('craft-add', cx, cy, cardW, cardH, { swordId: sword.id, key: `craft-add-${sword.id}` });
+  });
+  if (!available.length) canvasText('NO BEE STINGERS AVAILABLE', x + 14, listY + 30, 8, '#9b8a76', 700);
+  canvasText('A FAILED CRAFT LOSES 1–4 OF THE FIVE INPUTS.', x + width - 12, y + height - 10, 6, '#a9957c', 700, 'right');
 }
 
 function drawCanvasDeathScreen(w, h) {
@@ -2436,11 +2775,32 @@ function equipSwordById(swordId) {
   if (!game || game.equippedSwordId === swordId) return;
   const stack = game.inventory.find(item => item.id === swordId && item.count > 0);
   if (!stack) return;
-  if (game.equippedSwordId) addSwordStack(game.equippedSwordId, 1);
+  // Items already placed in the five craft inputs are reserved and cannot also be equipped.
+  const reservedForCraft = canvasUi.craftSlots.filter(id => id === swordId).length;
+  if (stack.count <= reservedForCraft) {
+    canvasUi.craftNotice = 'THAT STINGER IS RESERVED FOR CRAFTING';
+    return;
+  }
+  const previousEquipped = game.equippedSwordId;
+  // Take exactly one from the selected stack before returning the old weapon.
   stack.count -= 1;
   if (stack.count <= 0) game.inventory = game.inventory.filter(item => item.count > 0);
+  if (previousEquipped) addSwordStack(previousEquipped, 1);
   game.equippedSwordId = swordId;
   renderInventory(); drawWeaponSlot(); persistGame();
+}
+function reorderSwordStacks(sourceId, targetId) {
+  if (!game || !sourceId || !targetId || sourceId === targetId) return;
+  const from = game.inventory.findIndex(item => item.id === sourceId);
+  const to = game.inventory.findIndex(item => item.id === targetId);
+  if (from < 0 || to < 0) return;
+  // Different rarity skins remain separate; dropping on another card swaps their positions.
+  // Same-id drops are already one merged stack, so no duplicate card is created.
+  const first = game.inventory[from];
+  game.inventory[from] = game.inventory[to];
+  game.inventory[to] = first;
+  canvasUi.craftNotice = 'WEAPON ORDER UPDATED';
+  renderInventory(); persistGame();
 }
 function unequipSword() {
   if (!game?.equippedSwordId) return;
@@ -2467,6 +2827,11 @@ function dispatchCanvasUiAction(hit) {
   if (hit.id === 'mob-empty') return;
   if (hit.id === 'swords') { toggleInventory('swords'); return; }
   if (hit.id === 'mobs') { toggleInventory('mobs'); return; }
+  if (hit.id === 'craft') { toggleInventory('craft'); return; }
+  if (hit.id === 'craft-close') { canvasUi.craftOpen = false; return; }
+  if (hit.id === 'craft-add' && hit.swordId) { addCraftIngredient(hit.swordId); return; }
+  if (hit.id === 'craft-slot') { removeCraftIngredient(hit.index); return; }
+  if (hit.id === 'craft-submit') { attemptBeeStingerCraft(); return; }
   if (hit.id === 'swords-close') { swordsPanel.hidden = true; document.querySelector('#swords-toggle').setAttribute('aria-expanded', 'false'); return; }
   if (hit.id === 'mobs-close') { mobsPanel.hidden = true; document.querySelector('#mobs-toggle').setAttribute('aria-expanded', 'false'); return; }
   if (hit.id === 'weapon-slot') {
@@ -2524,6 +2889,7 @@ function handleCanvasPointerUp(x, y) {
   if (canvasUi.drag) {
     const drag = canvasUi.drag;
     if (hit && hit.id === 'weapon-slot') equipSwordById(drag.swordId);
+    else if (hit && hit.id === 'sword-item' && hit.swordId && hit.swordId !== drag.swordId) reorderSwordStacks(drag.swordId, hit.swordId);
     else if (!drag.moved && hit && hit.id === 'sword-item' && hit.swordId === drag.swordId) equipSwordById(drag.swordId);
     canvasUi.drag = null;
     canvasUi.downHit = null;
@@ -2566,6 +2932,7 @@ window.addEventListener('keydown', (event) => {
   if (key === 'escape' && game && !game.dead) { if (!swordsPanel.hidden) swordsPanel.hidden = true; else if (!mobsPanel.hidden) mobsPanel.hidden = true; else if (canvasUi.chatFocused) { chatInput.blur(); canvasUi.chatFocused = false; } return; }
   if (key === 'z' && game && !game.dead && !event.repeat) { toggleInventory('swords'); return; }
   if (key === 'v' && game && !game.dead && !event.repeat) { toggleInventory('mobs'); return; }
+  if (key === 'c' && game && !game.dead && !event.repeat) { toggleInventory('craft'); return; }
   if (key === '1' && game && !game.dead && !event.repeat) { weaponSlot.click(); return; }
   keys.add(key);
   if (key === ' ' && game && !game.dead && !event.repeat) attack();
