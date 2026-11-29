@@ -44,23 +44,60 @@ let networkReady = false;
 let networkSendTimer = 0;
 let saveTimer = 0;
 
-const RING_WIDTH = 520;
-const WORLD_RADIUS = RING_WIDTH * 10;
-const HIGH_TIER_INTERVAL = 300;
+const WORLD = { left: -3100, right: 1800, top: -1250, bottom: 3000 };
+const WORLD_WIDTH = WORLD.right - WORLD.left;
+const WORLD_HEIGHT = WORLD.bottom - WORLD.top;
+const MAP_PATH_HALF_WIDTH = 88;
+const MAP_VERSION = 'connected-garden-v05';
 const numberFormat = new Intl.NumberFormat('en-US');
 
-// Eternal shares Unique's stats, but its spawn interval is much longer.
+// Original connected Garden layout from the v0.5.0 project. Keep these positions,
+// proportions, rooms and paths unchanged unless the user explicitly asks otherwise.
+const ZONES = [
+  { name: 'Common', color: '#a7aaa3', ground: '#31543b', x: -1190, y: 35, radius: 336 },
+  { name: 'Unusual', color: '#79d45e', ground: '#3e603a', x: -870, y: -650, radius: 308 },
+  { name: 'Rare', color: '#65a9f3', ground: '#344f62', x: -200, y: -720, radius: 325 },
+  { name: 'Epic', color: '#b57ce8', ground: '#4d4264', x: 500, y: -690, radius: 347 },
+  { name: 'Legendary', color: '#f2a64f', ground: '#665038', x: 1190, y: -420, radius: 437 },
+  { name: 'Mythic', color: '#ec637c', ground: '#633c4b', x: 1210, y: 360, radius: 459 },
+  { name: 'Ultra', color: '#f5df63', ground: '#625c35', x: 850, y: 1400, radius: 526 },
+  { name: 'Super', color: '#ef79c9', ground: '#62445e', x: -150, y: 1400, radius: 560 },
+  { name: 'Unique', color: '#54e0d0', ground: '#355e5a', x: -1450, y: 1400, radius: 627 },
+  { name: 'Eternal', color: '#d7d0ff', ground: '#4a4567', x: -2350, y: 2300, radius: 627 }
+];
+
+const MAP_ROUTES = [
+  // v0.5.0 Garden paths: fixed visual asset; do not alter unless the user explicitly asks.
+  { tier: 0, points: [[-1190, 35], [-1130, -180], [-1050, -355], [-970, -490], [-870, -650]] },
+  { tier: 1, points: [[-870, -650], [-650, -685], [-420, -700], [-200, -720]] },
+  { tier: 2, points: [[-200, -720], [30, -725], [270, -710], [500, -690]] },
+  { tier: 3, points: [[500, -690], [760, -660], [990, -565], [1190, -420]] },
+  { tier: 4, points: [[1190, -420], [1330, -205], [1320, 45], [1210, 360]] },
+  { tier: 5, points: [[1210, 360], [1050, 650], [950, 980], [850, 1400]] },
+  { tier: 6, points: [[850, 1400], [550, 1430], [200, 1410], [-150, 1400]] },
+  { tier: 7, points: [[-150, 1400], [-500, 1420], [-900, 1435], [-1450, 1400]] },
+  { tier: 8, points: [[-1450, 1400], [-1650, 1540], [-1850, 1700]] },
+  { tier: 2, points: [[-500, -705], [-560, -500], [-430, -390], [-245, -410]] },
+  { tier: 3, points: [[410, -700], [360, -485], [500, -360], [700, -385]] },
+  { tier: 5, points: [[1215, 220], [1450, 170], [1590, 275], [1580, 470]] },
+  { tier: 6, points: [[880, 1380], [1040, 1650], [850, 1850], [620, 1900]] },
+  { tier: 8, points: [[-1430, 1370], [-1260, 1180], [-1080, 1160], [-940, 1290]] },
+  { tier: 9, points: [[-1850, 1700], [-2070, 1910], [-2200, 2080], [-2350, 2300]] }
+];
+
+// Combat values and large-rarity sizes from the original Garden project.
+// Eternal intentionally shares Unique's stats and body size, with a rarer spawn.
 const RARITIES = [
-  { name: 'Common', color: '#a7aaa3', zone: '#405342', hp: 20, speed: 43, damage: 30, xp: 5, size: 14, spawn: 2.7 },
-  { name: 'Unusual', color: '#79d45e', zone: '#3d593a', hp: 50, speed: 47, damage: 50, xp: 10, size: 17, spawn: 3.5 },
-  { name: 'Rare', color: '#65a9f3', zone: '#354f61', hp: 200, speed: 51, damage: 100, xp: 18, size: 20, spawn: 4.5 },
-  { name: 'Epic', color: '#b57ce8', zone: '#4d4263', hp: 1500, speed: 48, damage: 200, xp: 32, size: 24, spawn: 5.8 },
-  { name: 'Legendary', color: '#f2a64f', zone: '#654b32', hp: 10000, speed: 45, damage: 1000, xp: 55, size: 28, spawn: 7.0 },
-  { name: 'Mythic', color: '#ec637c', zone: '#603845', hp: 100000, speed: 42, damage: 25000, xp: 90, size: 33, spawn: 8.5 },
-  { name: 'Ultra', color: '#f5df63', zone: '#625c32', hp: 600000, speed: 38, damage: 40000, xp: 180, size: 39, boss: true },
-  { name: 'Super', color: '#ef79c9', zone: '#62455f', hp: 1300000, speed: 35, damage: 70000, xp: 260, size: 46, boss: true },
-  { name: 'Unique', color: '#54e0d0', zone: '#355e5a', hp: 30000000, speed: 32, damage: 150000, xp: 420, size: 54, boss: true },
-  { name: 'Eternal', color: '#f4f0dc', zone: '#6b6b5b', hp: 30000000, speed: 32, damage: 150000, xp: 420, size: 54, boss: true, spawnChance: .15 }
+  { name: 'Common', color: '#a7aaa3', hp: 20, damage: 30, speed: 48, xp: 5, size: 14, spawn: .72, kind: 'Slime' },
+  { name: 'Unusual', color: '#79d45e', hp: 50, damage: 50, speed: 52, xp: 10, size: 17, spawn: .82, kind: 'Beetle' },
+  { name: 'Rare', color: '#65a9f3', hp: 200, damage: 100, speed: 55, xp: 18, size: 20, spawn: .92, kind: 'Crawler' },
+  { name: 'Epic', color: '#b57ce8', hp: 1500, damage: 200, speed: 52, xp: 32, size: 24, spawn: 1.02, kind: 'Golem' },
+  { name: 'Legendary', color: '#f2a64f', hp: 10000, damage: 1000, speed: 48, xp: 55, size: 56, spawn: 1.12, kind: 'Hornbeast' },
+  { name: 'Mythic', color: '#ec637c', hp: 100000, damage: 25000, speed: 45, xp: 90, size: 64, spawn: 1.25, kind: 'Dread Stalker' },
+  { name: 'Ultra', color: '#f5df63', hp: 600000, damage: 40000, speed: 41, xp: 180, size: 96, boss: true, kind: 'Sun Titan', interval: 300, firstSpawn: 75 },
+  { name: 'Super', color: '#ef79c9', hp: 1300000, damage: 70000, speed: 38, xp: 260, size: 192, boss: true, kind: 'Pink Colossus', interval: 300, firstSpawn: 110 },
+  { name: 'Unique', color: '#54e0d0', hp: 30000000, damage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Void Guardian', interval: 300, firstSpawn: 150 },
+  { name: 'Eternal', color: '#d7d0ff', hp: 30000000, damage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Eternal Guardian', interval: 660, firstSpawn: 210 }
 ];
 
 const savedName = localStorage.getItem('blade-player-name');
@@ -185,6 +222,7 @@ function persistGame() {
   try {
     const save = {
       version: 3,
+      mapVersion: MAP_VERSION,
       name: game.name,
       player: { ...game.player, hitFlash: 0, swing: 0 },
       monsters: game.monsters,
@@ -193,8 +231,9 @@ function persistGame() {
       inventory: game.inventory,
       equippedSwordId: game.equippedSwordId,
       elapsed: game.elapsed,
+      spawnTimers: game.spawnTimers,
       specialTimers: game.specialTimers,
-      corpses: game.corpses,
+      corpses: [],
       zoneIndex: game.zoneIndex,
       lastZone: game.lastZone
     };
@@ -206,27 +245,63 @@ function persistGame() {
 
 function makeInitialMonsters() {
   const monsters = [];
-  for (let tierIndex = 0; tierIndex <= 5; tierIndex++) {
-    const count = tierIndex === 0 ? 5 : 3;
-    const mid = tierIndex === 0 ? RING_WIDTH * .58 : (tierIndex + .5) * RING_WIDTH;
-    for (let i = 0; i < count; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = mid + (Math.random() - .5) * RING_WIDTH * .42;
-      const monster = makeMonster(tierIndex, Math.cos(angle) * radius, Math.sin(angle) * radius);
+  const counts = [3, 2, 2, 2, 1, 1];
+  for (let tierIndex = 0; tierIndex < 6; tierIndex++) {
+    for (let i = 0; i < counts[tierIndex]; i++) {
+      const point = findZoneSpawnPoint(tierIndex, monsters, null, false);
+      if (!point) continue;
+      const monster = makeMonster(tierIndex, point.x, point.y);
       if (monster) monsters.push(monster);
     }
   }
   return monsters;
 }
 
+function relocateSavedMonsters(savedMonsters) {
+  const relocated = [];
+  for (const savedMonster of savedMonsters || []) {
+    if (relocated.length >= 120) break;
+    const tierIndex = Math.max(0, Math.min(9, Number(savedMonster.tierIndex) || 0));
+    const rarity = RARITIES[tierIndex];
+    if (!rarity || !rarity.hp || relocated.filter(monster => monster.tierIndex === tierIndex).length >= 18) continue;
+    const point = findZoneSpawnPoint(tierIndex, relocated, null, Boolean(savedMonster.isBoss));
+    if (!point) continue;
+    const monster = makeMonster(tierIndex, point.x, point.y, Boolean(savedMonster.isBoss));
+    if (!monster) continue;
+    const oldMax = Number(savedMonster.maxHp) || rarity.hp;
+    const oldHp = Number(savedMonster.hp);
+    const hpRatio = Number.isFinite(oldHp) ? Math.max(0, Math.min(1, oldHp / oldMax)) : 1;
+    monster.hp = Math.max(0, Math.round(rarity.hp * hpRatio));
+    monster.homeX = monster.wanderX = point.x;
+    monster.homeY = monster.wanderY = point.y;
+    relocated.push(monster);
+  }
+  return relocated.length ? relocated : makeInitialMonsters();
+}
+
 function makeGame(playerName) {
   const saved = readSavedGame();
   if (saved && saved.player && Array.isArray(saved.monsters)) {
-    return {
-      player: { ...saved.player, hp: saved.player.hp > 0 ? Math.min(saved.player.hp, saved.player.maxHp || 100) : Math.ceil((saved.player.maxHp || 100) * .6), hitFlash: 0, swing: 0, lastDamager: saved.player.lastDamager || 'Unknown', swingDuration: saved.player.swingDuration || .23 },
-      monsters: saved.monsters,
-      particles: [],
-      damageNumbers: [],
+    const needsMapMigration = saved.mapVersion !== MAP_VERSION;
+    const savedPlayer = { ...saved.player };
+    if (needsMapMigration || !isWalkable(savedPlayer.x, savedPlayer.y, savedPlayer.radius || 19)) {
+      savedPlayer.x = ZONES[0].x;
+      savedPlayer.y = ZONES[0].y;
+    }
+    const monsters = needsMapMigration
+      ? relocateSavedMonsters(saved.monsters)
+      : saved.monsters.filter(monster => Number.isFinite(monster.x) && Number.isFinite(monster.y) && isWalkable(monster.x, monster.y, Math.min(monster.radius || 14, 42)));
+    const gameState = {
+      player: {
+        ...savedPlayer,
+        hp: savedPlayer.hp > 0 ? Math.min(savedPlayer.hp, savedPlayer.maxHp || 200) : (savedPlayer.maxHp || 200),
+        ...(savedPlayer.hp > 0 ? {} : { x: ZONES[0].x, y: ZONES[0].y }),
+        hitFlash: 0, swing: 0,
+        lastDamager: savedPlayer.lastDamager || 'Unknown',
+        swingDuration: savedPlayer.swingDuration || .23
+      },
+      monsters: monsters.length ? monsters : makeInitialMonsters(),
+      particles: [], damageNumbers: [],
       name: playerName || saved.name || 'Player',
       elapsed: saved.elapsed || 0,
       kills: saved.kills || 0,
@@ -234,26 +309,32 @@ function makeGame(playerName) {
       inventory: Array.isArray(saved.inventory) ? saved.inventory : [SWORDS[0]],
       equippedSwordId: saved.equippedSwordId || null,
       dead: false,
-      corpses: saved.corpses || [],
-      zoneIndex: saved.zoneIndex || 0,
-      spawnTimer: .3,
+      corpses: [],
+      zoneIndex: 0,
+      spawnTimers: Array.isArray(saved.spawnTimers) && !needsMapMigration ? saved.spawnTimers : RARITIES.slice(0, 6).map(rarity => rarity.spawn),
       specialTimers: saved.specialTimers || { 6: 75, 7: 110, 8: 150, 9: 210 },
-      lastZone: saved.lastZone || 0,
+      lastZone: 0,
       lastSaveAt: 0
     };
+    if (needsMapMigration) {
+      gameState.lastZone = getZoneIndex(gameState.player.x, gameState.player.y);
+    }
+    return gameState;
   }
 
   const fresh = {
     player: {
-      x: 0, y: 0, radius: 17, hp: 100, maxHp: 100,
-      level: 1, xp: 0, nextXp: 25, speed: 205, damage: 1,
+      x: ZONES[0].x, y: ZONES[0].y, radius: 19, hp: 200, maxHp: 200,
+      level: 1, xp: 0, nextXp: 25, speed: 220, damage: 0,
       facing: 0, attackCooldown: 0, swing: 0, swingDuration: .23, hitFlash: 0, invulnerable: 1.5,
       lastDamager: 'Unknown'
     },
     monsters: [], particles: [], damageNumbers: [], name: playerName,
     elapsed: 0, kills: 0, killCounts: {}, inventory: [SWORDS[0]], equippedSwordId: null,
-    dead: false, corpses: [], zoneIndex: 0, spawnTimer: .3,
-    specialTimers: { 6: 75, 7: 110, 8: 150, 9: 210 }, lastZone: 0, lastSaveAt: 0
+    dead: false, corpses: [], zoneIndex: 0,
+    spawnTimers: RARITIES.slice(0, 6).map(rarity => rarity.spawn),
+    specialTimers: { 6: 75, 7: 110, 8: 150, 9: 210 },
+    lastZone: 0, lastSaveAt: 0
   };
   fresh.monsters = makeInitialMonsters();
   return fresh;
@@ -299,32 +380,41 @@ form.addEventListener('submit', (event) => {
   startGame();
 });
 
+let isReturningToMenu = false;
+
 function backToMenu() {
-  persistGame();
-  disconnectOnline();
-  cancelAnimationFrame(animationFrame);
-  if (game && game.dead) {
-    game.dead = false;
-    game.player.hp = Math.max(1, Math.round(game.player.maxHp * .5));
+  if (isReturningToMenu) return;
+  isReturningToMenu = true;
+  if (game) {
+    game.corpses = [];
     persistGame();
   }
-  game = null;
+  disconnectOnline();
+  cancelAnimationFrame(animationFrame);
   keys.clear();
   pointer.down = false;
-  gameScreen.hidden = true;
-  menuScreen.hidden = false;
-  footer.hidden = false;
-  document.body.style.overflow = '';
-  nameInput.value = localStorage.getItem('blade-player-name') || nameInput.value;
-  updateCounter();
-  startMenuAnimation();
+  pointer.active = false;
+  chatInput.blur();
+  draw(); // Canvas-only LOADING overlay is drawn below.
+  window.setTimeout(() => {
+    game = null;
+    isReturningToMenu = false;
+    gameScreen.hidden = true;
+    menuScreen.hidden = false;
+    footer.hidden = false;
+    document.body.style.overflow = '';
+    nameInput.value = localStorage.getItem('blade-player-name') || nameInput.value;
+    updateCounter();
+    startMenuAnimation();
+  }, 550);
 }
 
 function restartAfterDeath() {
-  if (!game) return;
+  if (!game || !game.dead) return;
   const player = game.player;
-  player.x = (Math.random() - .5) * 90;
-  player.y = (Math.random() - .5) * 90;
+  // Every respawn returns to the original Common spawn. The world and living mobs stay untouched.
+  player.x = ZONES[0].x;
+  player.y = ZONES[0].y;
   player.hp = player.maxHp;
   player.hitFlash = 0;
   player.invulnerable = 2.2;
@@ -332,14 +422,21 @@ function restartAfterDeath() {
   player.swing = 0;
   player.lastDamager = 'Unknown';
   game.dead = false;
+  game.corpses = [];
   keys.clear();
   pointer.down = false;
+  pointer.active = false;
+  chatInput.blur();
   document.querySelector('#game-over').hidden = true;
   lastFrame = performance.now();
   persistGame();
   cancelAnimationFrame(animationFrame);
   animationFrame = requestAnimationFrame(loop);
 }
+
+
+
+
 
 function clearChat() {
   chatLines.replaceChildren();
@@ -378,42 +475,51 @@ function drawSwordIconOn(context, size, color = '#c99b60') {
 }
 
 function drawMonsterIconOn(context, size, color, locked = false) {
-  const c = size / 2;
+  const center = size / 2;
+  const radius = size * .34;
   context.save();
-  context.translate(c, c);
+  context.translate(center, center);
   context.globalAlpha = locked ? .25 : 1;
   context.shadowColor = color;
   context.shadowBlur = size * .13;
-  context.fillStyle = color;
+  context.fillStyle = shadeColor(color, -42);
+  const sides = 8;
   context.beginPath();
-  context.arc(0, 0, size * .29, 0, Math.PI * 2);
+  for (let i = 0; i < sides * 2; i++) {
+    const angle = (Math.PI * 2 * i) / (sides * 2);
+    const r = radius * (i % 2 === 0 ? 1.02 : .86);
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r;
+    if (i === 0) context.moveTo(px, py); else context.lineTo(px, py);
+  }
+  context.closePath();
   context.fill();
   context.shadowBlur = 0;
-  context.fillStyle = locked ? '#36413a' : '#26352d';
-  for (const sign of [-1, 1]) {
-    context.beginPath(); context.arc(sign * size * .105, -size * .025, size * .045, 0, Math.PI * 2); context.fill();
-  }
-  context.strokeStyle = locked ? '#36413a' : '#26352d';
-  context.lineWidth = Math.max(1.5, size * .035);
-  context.beginPath(); context.arc(0, size * .09, size * .09, .15, Math.PI - .15); context.stroke();
-  for (let i = 0; i < 5; i++) {
-    const a = -Math.PI / 2 + i * Math.PI * 2 / 5;
-    context.strokeStyle = color;
-    context.lineWidth = size * .075;
-    context.beginPath();
-    context.moveTo(Math.cos(a) * size * .23, Math.sin(a) * size * .23);
-    context.lineTo(Math.cos(a) * size * .43, Math.sin(a) * size * .43);
-    context.stroke();
-  }
+  const gradient = context.createRadialGradient(-radius * .28, -radius * .35, radius * .08, 0, 0, radius * 1.1);
+  gradient.addColorStop(0, shadeColor(color, 45));
+  gradient.addColorStop(.55, color);
+  gradient.addColorStop(1, shadeColor(color, -28));
+  context.fillStyle = gradient;
+  context.beginPath(); context.arc(0, 0, radius * .79, 0, Math.PI * 2); context.fill();
+  context.fillStyle = locked ? '#36413a' : 'rgba(12,20,24,.72)';
+  roundedRect(context, -radius * .43, -radius * .17, radius * .86, radius * .48, Math.max(2, radius * .12));
+  context.fill();
+  context.fillStyle = locked ? '#36413a' : '#f4fbef';
+  context.beginPath();
+  context.arc(-radius * .17, radius * .02, Math.max(1.4, radius * .105), 0, Math.PI * 2);
+  context.arc(radius * .17, radius * .02, Math.max(1.4, radius * .105), 0, Math.PI * 2);
+  context.fill();
   if (locked) {
-    context.globalAlpha = .95;
+    context.globalAlpha = .94;
     context.fillStyle = '#d4ded0';
-    context.font = `900 ${size * .36}px sans-serif`;
+    context.font = `900 ${size * .32}px sans-serif`;
     context.textAlign = 'center'; context.textBaseline = 'middle';
     context.fillText('🔒', 0, size * .02);
   }
   context.restore();
 }
+
+
 
 function drawWeaponSlot() {
   const equipped = game && game.equippedSwordId
@@ -513,6 +619,8 @@ chatForm.addEventListener('submit', (event) => {
   addChat(`${game ? game.name : 'You'}: ${text}`, 'user');
   sendNetworkEvent('chat', { name: game ? game.name : 'Player', text });
   chatInput.value = '';
+  canvasUi.chatFocused = false;
+  chatInput.blur();
 });
 
 function setOnlineStatus(online, label = null) {
@@ -529,7 +637,8 @@ function playerNetworkState() {
     y: game.player.y,
     facing: game.player.facing,
     level: game.player.level,
-    color: '#83d9cc',
+    color: '#65c9bd',
+    equippedSwordId: game.equippedSwordId,
     at: Date.now()
   };
 }
@@ -546,6 +655,7 @@ function receiveRemotePlayer(payload) {
     targetY: payload.y,
     facing: Number(payload.facing) || 0,
     level: Number(payload.level) || 1,
+    equippedSwordId: payload.equippedSwordId || null,
     lastSeen: Date.now()
   });
 }
@@ -633,82 +743,84 @@ function disconnectOnline() {
 }
 
 function getZoneIndex(x, y) {
-  const distance = Math.hypot(x, y);
-  return Math.min(RARITIES.length - 1, Math.floor(distance / RING_WIDTH));
+  let closest = 0;
+  let best = Infinity;
+  for (let i = 0; i < ZONES.length; i++) {
+    const zone = ZONES[i];
+    const distance = Math.hypot(x - zone.x, y - zone.y);
+    if (distance < best) { best = distance; closest = i; }
+  }
+  return closest;
 }
 
 function makeMonster(tierIndex, x, y, isBoss = false) {
   const rarity = RARITIES[tierIndex];
   if (!rarity || !rarity.hp) return null;
-  const kindNames = ['Slime', 'Beetle', 'Crawler', 'Brute', 'Guardian', 'Warden', 'Titan', 'Dreadlord', 'Colossus', 'Eternal Guardian'];
-  const monster = {
-    tierIndex,
-    rarity: rarity.name,
-    name: `${rarity.name} ${kindNames[tierIndex]}`,
-    color: rarity.color,
-    hp: rarity.hp,
-    maxHp: rarity.hp,
-    speed: rarity.speed,
-    damage: rarity.damage,
-    xp: rarity.xp,
-    radius: rarity.size,
-    x, y,
-    homeX: x, homeY: y,
-    wanderX: x, wanderY: y,
-    wanderTimer: .4 + Math.random() * 1.6,
-    attackCooldown: .4 + Math.random() * .6,
-    hitFlash: 0,
-    wobble: Math.random() * Math.PI * 2,
-    aggroRange: tierIndex === 9 ? 145 + 8 * 9 : 145 + tierIndex * 9,
-    isBoss
+  return {
+    tierIndex, rarity: rarity.name, name: `${rarity.name} ${rarity.kind}`,
+    kind: rarity.kind, color: rarity.color,
+    hp: rarity.hp, maxHp: rarity.hp, speed: rarity.speed,
+    damage: rarity.damage, xp: rarity.xp, radius: rarity.size,
+    x, y, homeX: x, homeY: y, wanderX: x, wanderY: y,
+    wanderTimer: .3 + Math.random() * 1.5,
+    attackCooldown: .5 + Math.random() * .6,
+    hitFlash: 0, wobble: Math.random() * Math.PI * 2,
+    aggroRange: isBoss ? 260 : 125 + tierIndex * 9,
+    isBoss, vx: 0, vy: 0
   };
-  return monster;
 }
 
-function findLocalSpawn(tierIndex) {
-  const player = game.player;
-  const inner = tierIndex * RING_WIDTH + 25;
-  const outer = (tierIndex + 1) * RING_WIDTH - 25;
-  const playerAngle = Math.atan2(player.y, player.x);
-  for (let attempt = 0; attempt < 32; attempt++) {
+function findZoneSpawnPoint(tierIndex, existing = [], player = null, isBoss = false) {
+  const zone = ZONES[tierIndex];
+  const radius = RARITIES[tierIndex].size;
+  const safeRadius = Math.max(0, Math.min(zone.radius * .9 - radius - 24, zone.radius * .82 - radius - 18));
+  for (let attempt = 0; attempt < 180; attempt++) {
     const angle = Math.random() * Math.PI * 2;
-    const distance = 155 + Math.random() * 155;
-    const x = player.x + Math.cos(angle) * distance;
-    const y = player.y + Math.sin(angle) * distance;
-    const radialDistance = Math.hypot(x, y);
-    if (radialDistance >= inner && radialDistance <= outer) return { x, y };
+    const available = Math.max(0, safeRadius - 35);
+    const distance = isBoss
+      ? Math.min(safeRadius, 45 + Math.random() * Math.min(180, available))
+      : Math.min(safeRadius, 35 + Math.random() * Math.max(0, available));
+    const x = zone.x + Math.cos(angle) * distance;
+    const y = zone.y + Math.sin(angle) * distance * .72;
+    if (!isWalkable(x, y, radius)) continue;
+    if (player && Math.hypot(x - player.x, y - player.y) < player.radius + radius + (isBoss ? 190 : 65)) continue;
+    if (existing.some(monster => Math.hypot(x - monster.x, y - monster.y) < radius + monster.radius + 24)) continue;
+    return { x, y };
   }
-  const radius = Math.max(inner + 20, Math.min(outer - 20, Math.hypot(player.x, player.y)));
-  const angle = playerAngle + (Math.random() > .5 ? 1 : -1) * (Math.PI / 2 + Math.random() * .5);
-  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+  return null;
 }
 
-function addLocalMonster() {
-  if (!game || game.monsters.length >= 34) return;
-  const tierIndex = game.zoneIndex;
+function findLocalSpawn(tierIndex, isBoss = false) {
+  return findZoneSpawnPoint(tierIndex, game ? game.monsters : [], game ? game.player : null, isBoss);
+}
+
+function addLocalMonster(tierIndex, initial = false) {
+  const MAX_MONSTERS = 120;
+  const MAX_PER_ZONE = 18;
+  if (!game || game.monsters.length >= MAX_MONSTERS) return;
   const rarity = RARITIES[tierIndex];
-  if (!rarity || rarity.boss || rarity.disabled) return;
-  const inZone = game.monsters.filter(monster => monster.tierIndex === tierIndex).length;
-  if (inZone >= 9) return;
-  const point = findLocalSpawn(tierIndex);
-  const monster = makeMonster(tierIndex, point.x, point.y);
-  if (monster) game.monsters.push(monster);
+  if (!rarity || rarity.boss) return;
+  const amount = initial ? (tierIndex === 0 ? 3 : tierIndex <= 3 ? 2 : 1) : (Math.random() < .18 ? 2 : 1);
+  for (let i = 0; i < amount; i++) {
+    if (game.monsters.length >= MAX_MONSTERS || game.monsters.filter(monster => monster.tierIndex === tierIndex).length >= MAX_PER_ZONE) break;
+    const point = findLocalSpawn(tierIndex);
+    if (!point) break;
+    const monster = makeMonster(tierIndex, point.x, point.y);
+    if (monster) game.monsters.push(monster);
+  }
 }
 
 function spawnBoss(tierIndex) {
   if (!game) return;
   const rarity = RARITIES[tierIndex];
   if (game.monsters.some(monster => monster.tierIndex === tierIndex && monster.isBoss)) return;
-  const midRadius = (tierIndex + .5) * RING_WIDTH;
-  const angle = Math.random() * Math.PI * 2;
-  const point = { x: Math.cos(angle) * midRadius, y: Math.sin(angle) * midRadius };
+  const point = findLocalSpawn(tierIndex, true);
+  if (!point) return;
   const boss = makeMonster(tierIndex, point.x, point.y, true);
-  if (boss) {
-    boss.radius *= 1.16;
-    boss.aggroRange = 210;
-    game.monsters.push(boss);
-    addChat(`A ${rarity.name.toUpperCase()} monster has spawned in the ${rarity.name} Zone!`, 'boss');
-  }
+  if (!boss) return;
+  game.monsters.push(boss);
+  const announcement = `${rarity.name.toUpperCase()} ${rarity.kind.toUpperCase()} HAS SPAWNED!`;
+  addChat(announcement, 'boss');
 }
 
 function screenToWorld(x, y) {
@@ -780,69 +892,95 @@ function gainXp(amount) {
 }
 
 function chooseWanderPoint(monster) {
-  const tierIndex = monster.tierIndex;
-  const inner = tierIndex * RING_WIDTH + 10;
-  const outer = (tierIndex + 1) * RING_WIDTH - 10;
-  for (let i = 0; i < 12; i++) {
+  const zone = ZONES[monster.tierIndex];
+  const maxDistance = Math.max(0, Math.min(125, zone.radius * .72 - monster.radius - 18));
+  for (let i = 0; i < 30; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const distance = 55 + Math.random() * 100;
+    const distance = 25 + Math.random() * maxDistance;
     const x = monster.homeX + Math.cos(angle) * distance;
-    const y = monster.homeY + Math.sin(angle) * distance;
-    const radial = Math.hypot(x, y);
-    if (radial >= inner && radial <= outer) return { x, y };
+    const y = monster.homeY + Math.sin(angle) * distance * .72;
+    if (isWalkable(x, y, monster.radius)) return { x, y };
   }
   return { x: monster.homeX, y: monster.homeY };
 }
 
+function keepInsideWorld(entity) {
+  entity.x = Math.max(WORLD.left + entity.radius, Math.min(WORLD.right - entity.radius, entity.x));
+  entity.y = Math.max(WORLD.top + entity.radius, Math.min(WORLD.bottom - entity.radius, entity.y));
+}
+
+function pointToSegmentDistance(x, y, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lengthSquared = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / lengthSquared));
+  return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+}
+
+function isWalkable(x, y, radius = 0) {
+  if (x < WORLD.left + radius || x > WORLD.right - radius || y < WORLD.top + radius || y > WORLD.bottom - radius) return false;
+  for (const zone of ZONES) {
+    const rx = zone.radius * 1.08 - radius - 5;
+    const ry = zone.radius * .88 - radius - 5;
+    if (rx <= 0 || ry <= 0) continue;
+    const dx = (x - zone.x) / rx;
+    const dy = (y - zone.y) / ry;
+    if (dx * dx + dy * dy <= 1) return true;
+  }
+  const clearance = MAP_PATH_HALF_WIDTH - radius - 6;
+  if (clearance <= 0) return false;
+  for (const route of MAP_ROUTES) {
+    for (let i = 1; i < route.points.length; i++) {
+      const [x1, y1] = route.points[i - 1];
+      const [x2, y2] = route.points[i];
+      if (pointToSegmentDistance(x, y, x1, y1, x2, y2) <= clearance) return true;
+    }
+  }
+  return false;
+}
+
 function movePlayerWithWallSlide(dx, dy) {
   const player = game.player;
-  const maxRadius = WORLD_RADIUS - player.radius - 2;
-  const currentRadius = Math.hypot(player.x, player.y);
   const nextX = player.x + dx;
   const nextY = player.y + dy;
-  if (Math.hypot(nextX, nextY) <= maxRadius) {
+  if (isWalkable(nextX, nextY, player.radius)) {
     player.x = nextX;
     player.y = nextY;
-    return;
+  } else {
+    // Resolve the axes independently, preserving movement along the wall instead of locking.
+    if (isWalkable(nextX, player.y, player.radius)) player.x = nextX;
+    if (isWalkable(player.x, nextY, player.radius)) player.y = nextY;
   }
-
-  // Remove only the velocity component that pushes into the circular wall.
-  // Tangential movement is preserved, so holding a direction along the edge never locks the player.
-  const nx = player.x / (currentRadius || 1);
-  const ny = player.y / (currentRadius || 1);
-  const normalVelocity = dx * nx + dy * ny;
-  const pushIntoWall = Math.max(0, normalVelocity);
-  const slideX = dx - nx * pushIntoWall;
-  const slideY = dy - ny * pushIntoWall;
-  player.x += slideX;
-  player.y += slideY;
-
-  const projectedRadius = Math.hypot(player.x, player.y);
-  if (projectedRadius > maxRadius) {
-    const scale = maxRadius / projectedRadius;
-    player.x *= scale;
-    player.y *= scale;
-  }
+  keepInsideWorld(player);
 }
 
 function separateMonsterBodies() {
-  // Small iterative circle-separation pass: monsters push one another instead of occupying the same point.
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 0; i < game.monsters.length; i++) {
-      const a = game.monsters[i];
-      for (let j = i + 1; j < game.monsters.length; j++) {
-        const b = game.monsters[j];
+  const monsters = game.monsters;
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 0; i < monsters.length; i++) {
+      const a = monsters[i];
+      for (let j = i + 1; j < monsters.length; j++) {
+        const b = monsters[j];
         let dx = b.x - a.x;
         let dy = b.y - a.y;
         let distance = Math.hypot(dx, dy);
-        const minimum = a.radius + b.radius + 3;
-        if (distance >= minimum) continue;
-        if (distance < .001) { dx = Math.random() - .5; dy = Math.random() - .5; distance = Math.hypot(dx, dy) || 1; }
-        const overlap = (minimum - distance) * .5;
+        const minDistance = a.radius + b.radius + 10;
+        if (distance >= minDistance) continue;
+        if (distance < .001) {
+          const angle = ((i + 1) * 2.399 + (j + 1) * .73) % (Math.PI * 2);
+          dx = Math.cos(angle); dy = Math.sin(angle); distance = 1;
+        }
+        const overlap = minDistance - distance;
         const nx = dx / distance;
         const ny = dy / distance;
-        a.x -= nx * overlap; a.y -= ny * overlap;
-        b.x += nx * overlap; b.y += ny * overlap;
+        const aWeight = b.isBoss ? .72 : .5;
+        const bWeight = a.isBoss ? .72 : .5;
+        const nextAX = a.x - nx * overlap * aWeight;
+        const nextAY = a.y - ny * overlap * aWeight;
+        const nextBX = b.x + nx * overlap * bWeight;
+        const nextBY = b.y + ny * overlap * bWeight;
+        if (isWalkable(nextAX, nextAY, a.radius)) { a.x = nextAX; a.y = nextAY; }
+        if (isWalkable(nextBX, nextBY, b.radius)) { b.x = nextBX; b.y = nextBY; }
       }
     }
   }
@@ -872,27 +1010,24 @@ function update(dt) {
   }
   if ((pointer.down || keys.has(' ')) && player.attackCooldown <= 0) attack();
 
-  const nextZone = getZoneIndex(player.x, player.y);
-  if (nextZone !== game.lastZone) {
-    game.lastZone = nextZone;
-  }
-  game.zoneIndex = nextZone;
+  game.zoneIndex = getZoneIndex(player.x, player.y);
+  game.lastZone = game.zoneIndex;
 
-  // Regular creatures spawn in the biome the player is exploring.
-  if (game.zoneIndex <= 5) {
-    game.spawnTimer -= dt;
-    if (game.spawnTimer <= 0) {
-      addLocalMonster();
-      game.spawnTimer = RARITIES[game.zoneIndex].spawn;
+  // Every rarity chamber has its own clock. Monsters keep spawning even while rooms are off-screen.
+  for (let tierIndex = 0; tierIndex < 6; tierIndex++) {
+    game.spawnTimers[tierIndex] -= dt;
+    if (game.spawnTimers[tierIndex] <= 0) {
+      addLocalMonster(tierIndex);
+      game.spawnTimers[tierIndex] = RARITIES[tierIndex].spawn;
     }
   }
 
-  // High-tier bosses use independent timers; Eternal is the rarest.
-  for (const tierIndex of [6, 7, 8, 9]) {
+  // Special monsters have global timers and appear in their own connected chambers.
+  for (let tierIndex = 6; tierIndex <= 9; tierIndex++) {
     game.specialTimers[tierIndex] -= dt;
     if (game.specialTimers[tierIndex] <= 0) {
       spawnBoss(tierIndex);
-      game.specialTimers[tierIndex] = tierIndex === 9 ? HIGH_TIER_INTERVAL * 2.2 : HIGH_TIER_INTERVAL;
+      game.specialTimers[tierIndex] = RARITIES[tierIndex].interval;
     }
   }
 
@@ -900,7 +1035,7 @@ function update(dt) {
     const dx = player.x - monster.x;
     const dy = player.y - monster.y;
     const distance = Math.hypot(dx, dy) || .001;
-    monster.wobble += dt * 2.8;
+    monster.wobble += dt * 2.2;
     monster.hitFlash = Math.max(0, monster.hitFlash - dt);
     monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
     monster.wanderTimer -= dt;
@@ -911,11 +1046,11 @@ function update(dt) {
       moveX = dx / distance;
       moveY = dy / distance;
     } else {
-      if (monster.wanderTimer <= 0 || Math.hypot(monster.wanderX - monster.x, monster.wanderY - monster.y) < 12) {
+      if (monster.wanderTimer <= 0 || Math.hypot(monster.wanderX - monster.x, monster.wanderY - monster.y) < 18) {
         const target = chooseWanderPoint(monster);
         monster.wanderX = target.x;
         monster.wanderY = target.y;
-        monster.wanderTimer = 1.8 + Math.random() * 2.7;
+        monster.wanderTimer = 1.6 + Math.random() * 2.4;
       }
       const wanderDx = monster.wanderX - monster.x;
       const wanderDy = monster.wanderY - monster.y;
@@ -924,22 +1059,32 @@ function update(dt) {
       moveY = wanderDy / wanderDistance;
     }
 
-    if (distance > player.radius + monster.radius + 7) {
-      const speedFactor = distance < monster.aggroRange ? 1 : .34;
-      monster.x += moveX * monster.speed * speedFactor * dt;
-      monster.y += moveY * monster.speed * speedFactor * dt;
+    if (distance > player.radius + monster.radius + 4) {
+      const speedFactor = distance < monster.aggroRange ? 1 : .3;
+      const nextX = monster.x + moveX * monster.speed * speedFactor * dt;
+      const nextY = monster.y + moveY * monster.speed * speedFactor * dt;
+      if (isWalkable(nextX, nextY, monster.radius)) {
+        monster.x = nextX;
+        monster.y = nextY;
+      } else {
+        if (isWalkable(nextX, monster.y, monster.radius)) monster.x = nextX;
+        if (isWalkable(monster.x, nextY, monster.radius)) monster.y = nextY;
+        monster.wanderTimer = Math.min(monster.wanderTimer, .25);
+      }
     } else if (monster.attackCooldown <= 0 && player.invulnerable <= 0) {
       player.hp -= monster.damage;
       player.lastDamager = monster.name;
-      player.hitFlash = .2;
-      player.invulnerable = .48;
-      monster.attackCooldown = .9;
-      addDamageNumber(player.x, player.y - 25, monster.damage, '#ff9ba3');
-      burst(player.x, player.y, '#f4a1a3', 7);
+      player.hitFlash = .22;
+      player.invulnerable = .62;
+      monster.attackCooldown = .95;
+      addDamageNumber(player.x, player.y - 26, monster.damage, '#ff9ba3', monster.isBoss);
+      burst(player.x, player.y, '#f4a1a3', 8);
       persistGame();
     }
+    keepInsideWorld(monster);
   }
 
+  separateMonsterBodies();
   const originalMonsterCount = game.monsters.length;
   const surviving = [];
   for (const monster of game.monsters) {
@@ -955,13 +1100,11 @@ function update(dt) {
   }
   game.monsters = surviving;
   if (game.monsters.length !== originalMonsterCount) persistGame();
-  separateMonsterBodies();
 
   for (const remote of remotePlayers.values()) {
     remote.x += (remote.targetX - remote.x) * Math.min(1, dt * 12);
     remote.y += (remote.targetY - remote.y) * Math.min(1, dt * 12);
   }
-
   for (const particle of game.particles) {
     particle.x += particle.vx * dt;
     particle.y += particle.vy * dt;
@@ -970,7 +1113,6 @@ function update(dt) {
     particle.life -= dt;
   }
   game.particles = game.particles.filter(particle => particle.life > 0);
-
   for (const damage of game.damageNumbers) {
     damage.life -= dt;
     damage.y -= damage.rise * dt;
@@ -980,11 +1122,10 @@ function update(dt) {
   if (player.hp <= 0) {
     player.hp = 0;
     game.dead = true;
-    game.corpses.push({ x: player.x, y: player.y, facing: player.facing, name: game.name, createdAt: Date.now() });
-    document.querySelector('#death-killer').textContent = player.lastDamager || 'Unknown';
-    document.querySelector('#final-level').textContent = `Level ${player.level} · ${game.kills} monsters defeated`;
-    drawDeathAvatar();
-    document.querySelector('#game-over').hidden = false;
+    game.corpses = [];
+    swordsPanel.hidden = true;
+    mobsPanel.hidden = true;
+    chatInput.blur();
     persistGame();
   }
   if (game.elapsed - (game.lastSaveAt || 0) >= 1) {
@@ -993,17 +1134,11 @@ function update(dt) {
   }
 }
 
-function biomeForDistance(distance) {
-  return Math.min(9, Math.floor(distance / RING_WIDTH));
-}
 
-function fillRing(centerX, centerY, inner, outer, color) {
-  ctx.beginPath();
-  ctx.arc(centerX, centerY, outer, 0, Math.PI * 2);
-  if (inner > 0) ctx.arc(centerX, centerY, inner, 0, Math.PI * 2, true);
-  ctx.fillStyle = color;
-  ctx.fill('evenodd');
-}
+
+
+
+
 
 function seededRandom(ix, iy) {
   let value = Math.imul(ix, 374761393) + Math.imul(iy, 668265263);
@@ -1011,8 +1146,10 @@ function seededRandom(ix, iy) {
   return ((value ^ (value >>> 16)) >>> 0) / 4294967295;
 }
 
-function drawGardenDecor(cameraX, cameraY, width, height) {
-  const spacing = 142;
+
+
+function drawWorldGrass(cameraX, cameraY, width, height) {
+  const spacing = 86;
   const startX = Math.floor((cameraX - width / 2) / spacing) - 1;
   const endX = Math.ceil((cameraX + width / 2) / spacing) + 1;
   const startY = Math.floor((cameraY - height / 2) / spacing) - 1;
@@ -1020,219 +1157,345 @@ function drawGardenDecor(cameraX, cameraY, width, height) {
   for (let ix = startX; ix <= endX; ix++) {
     for (let iy = startY; iy <= endY; iy++) {
       const random = seededRandom(ix, iy);
-      const worldX = ix * spacing + random * 88;
-      const worldY = iy * spacing + seededRandom(iy, ix) * 88;
-      const distance = Math.hypot(worldX, worldY);
-      if (distance > WORLD_RADIUS - 10) continue;
-      const zone = biomeForDistance(distance);
-      const rarityColor = RARITIES[zone].color;
+      const worldX = ix * spacing + random * 46;
+      const worldY = iy * spacing + seededRandom(iy, ix) * 46;
+      if (worldX < WORLD.left || worldX > WORLD.right || worldY < WORLD.top || worldY > WORLD.bottom) continue;
       const sx = width / 2 + worldX - cameraX;
       const sy = height / 2 + worldY - cameraY;
-      if (random > .28) {
-        const size = 3 + seededRandom(ix + 3, iy + 8) * 4.5;
-        drawFlower(ctx, sx, sy, size, rarityColor, .14 + random * .08, 5, random * Math.PI);
-      } else {
-        ctx.strokeStyle = 'rgba(207,231,184,.17)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(sx - 3, sy + 4);
-        ctx.quadraticCurveTo(sx + 2, sy - 4, sx + 5, sy - 7);
-        ctx.stroke();
-      }
+      ctx.fillStyle = random > .5 ? 'rgba(205,232,173,.16)' : 'rgba(8,24,13,.22)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 1.4 + random * 1.8, 3 + random * 2, random * 2, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
+}
+
+function worldToScreen(x, y, cameraX, cameraY) {
+  return { x: window.innerWidth / 2 + x - cameraX, y: window.innerHeight / 2 + y - cameraY };
+}
+
+function drawMapRoute(route, cameraX, cameraY) {
+  const pts = route.points.map(([x, y]) => worldToScreen(x, y, cameraX, cameraY));
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  pts.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+  ctx.strokeStyle = '#17261c';
+  ctx.lineWidth = 190;
+  ctx.stroke();
+  ctx.strokeStyle = '#294532';
+  ctx.lineWidth = 164;
+  ctx.stroke();
+  ctx.globalAlpha = .24;
+  ctx.strokeStyle = ZONES[route.tier].color;
+  ctx.lineWidth = 140;
+  ctx.stroke();
+  ctx.globalAlpha = .22;
+  ctx.strokeStyle = '#e6f4d7';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([7, 18]);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawZoneChamber(zone, index, cameraX, cameraY) {
+  const point = worldToScreen(zone.x, zone.y, cameraX, cameraY);
+  const visible = point.x > -zone.radius - 100 && point.x < window.innerWidth + zone.radius + 100 && point.y > -zone.radius - 100 && point.y < window.innerHeight + zone.radius + 100;
+  if (!visible) return;
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.fillStyle = zone.ground;
+  ctx.globalAlpha = .94;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#17261c';
+  ctx.lineWidth = 17;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = zone.color;
+  ctx.globalAlpha = .43;
+  ctx.lineWidth = 4;
+  ctx.setLineDash([8, 12]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = .16;
+  ctx.fillStyle = '#f1ffe7';
+  for (let i = 0; i < 14; i++) {
+    const angle = (Math.PI * 2 * i) / 14 + index * .4;
+    const r = zone.radius * (.42 + (i % 3) * .1);
+    ctx.beginPath();
+    ctx.arc(Math.cos(angle) * r, Math.sin(angle) * r * .78, 2.5 + (i % 2), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = .88;
+  ctx.textAlign = 'center';
+  ctx.font = '900 14px Inter, sans-serif';
+  ctx.fillStyle = '#f1f8ed';
+  ctx.shadowColor = '#101a12';
+  ctx.shadowBlur = 6;
+  ctx.fillText(zone.name.toUpperCase(), 0, -zone.radius * .53);
+  ctx.font = '800 8px Inter, sans-serif';
+  ctx.fillStyle = zone.color;
+  ctx.fillText(index === 0 ? 'SPAWN AREA' : 'GARDEN AREA', 0, -zone.radius * .53 + 14);
+  ctx.restore();
 }
 
 function drawGarden(cameraX, cameraY) {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  const cx = width / 2 - cameraX;
-  const cy = height / 2 - cameraY;
-  ctx.fillStyle = '#213b29';
+  ctx.fillStyle = '#101a14';
   ctx.fillRect(0, 0, width, height);
 
-  // Concentric garden biomes, each with its own rarity color.
-  for (let i = 9; i >= 1; i--) {
-    fillRing(cx, cy, i * RING_WIDTH, (i + 1) * RING_WIDTH, RARITIES[i].zone);
-  }
-  ctx.beginPath();
-  ctx.arc(cx, cy, RING_WIDTH, 0, Math.PI * 2);
-  ctx.fillStyle = RARITIES[0].zone;
-  ctx.fill();
+  const topLeft = worldToScreen(WORLD.left, WORLD.top, cameraX, cameraY);
+  ctx.save();
+  ctx.fillStyle = '#1d3425';
+  ctx.fillRect(topLeft.x, topLeft.y, WORLD_WIDTH, WORLD_HEIGHT);
+  ctx.strokeStyle = '#0b140e';
+  ctx.lineWidth = 28;
+  ctx.strokeRect(topLeft.x, topLeft.y, WORLD_WIDTH, WORLD_HEIGHT);
+  ctx.strokeStyle = 'rgba(204,233,183,.12)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(topLeft.x + 14, topLeft.y + 14, WORLD_WIDTH - 28, WORLD_HEIGHT - 28);
+  ctx.restore();
 
-  drawGardenDecor(cameraX, cameraY, width, height);
-
-  // Fine dotted garden grid.
-  const spacing = 64;
-  const offsetX = ((width / 2 - cameraX) % spacing + spacing) % spacing;
-  const offsetY = ((height / 2 - cameraY) % spacing + spacing) % spacing;
-  ctx.fillStyle = 'rgba(225,242,214,.12)';
-  for (let x = offsetX; x < width; x += spacing) {
-    for (let y = offsetY; y < height; y += spacing) {
-      ctx.fillRect(x, y, 1.2, 1.2);
-    }
-  }
-
-  // Biome borders.
-  for (let i = 1; i <= 10; i++) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, i * RING_WIDTH, 0, Math.PI * 2);
-    ctx.strokeStyle = i === 10 ? 'rgba(232,242,212,.32)' : 'rgba(231,241,219,.19)';
-    ctx.lineWidth = i % 2 === 0 ? 2 : 1.3;
-    ctx.setLineDash(i % 2 === 0 ? [6, 9] : [3, 8]);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-
-  // Show the name of a biome when its label falls inside the visible screen.
-  for (let i = 0; i < 10; i++) {
-    const radius = (i + .5) * RING_WIDTH;
-    const labelX = cx + radius;
-    const labelY = cy;
-    if (labelX > -100 && labelX < width + 100 && labelY > 100 && labelY < height - 70) {
-      ctx.save();
-      ctx.globalAlpha = .58;
-      ctx.fillStyle = '#f1f8e9';
-      ctx.font = '800 11px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(RARITIES[i].name.toUpperCase() + ' ZONE', labelX, labelY);
-      ctx.restore();
-    }
-  }
+  drawWorldGrass(cameraX, cameraY, width, height);
+  // Draw the paths first, then the biome chambers above them so the spawn rooms stay clear.
+  for (const route of MAP_ROUTES) drawMapRoute(route, cameraX, cameraY);
+  for (let i = 0; i < ZONES.length; i++) drawZoneChamber(ZONES[i], i, cameraX, cameraY);
 }
 
+
+
+// LOCKED v0.5.0 monster art. Keep this renderer unchanged unless explicitly requested.
 function drawMonster(monster, cameraX, cameraY) {
-  const x = window.innerWidth / 2 + monster.x - cameraX;
-  const y = window.innerHeight / 2 + monster.y - cameraY + Math.sin(monster.wobble) * 1.8;
+  const point = worldToScreen(monster.x, monster.y, cameraX, cameraY);
+  const x = point.x;
+  const y = point.y + Math.sin(monster.wobble) * Math.min(3, monster.radius * .035);
   const size = monster.radius;
   const flash = monster.hitFlash > 0;
   const color = flash ? '#ffffff' : monster.color;
-  const spikes = 5 + Math.min(5, Math.floor(monster.tierIndex / 2));
+  const sides = 7 + Math.min(5, Math.floor(monster.tierIndex / 2));
+  const spikes = 4 + monster.tierIndex;
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(Math.sin(monster.wobble * .45) * .07);
-  ctx.shadowColor = monster.color;
-  ctx.shadowBlur = monster.isBoss ? 26 : 12;
-  // Rounded armored creature body with short horns instead of flower petals.
-  ctx.fillStyle = color;
+  ctx.rotate(monster.wobble * .035);
+  ctx.shadowColor = flash ? '#ffffff' : monster.color;
+  ctx.shadowBlur = monster.isBoss ? Math.min(38, 18 + size * .06) : 12;
+
+  // Armoured, non-flower monster silhouette.
+  ctx.fillStyle = flash ? '#fff' : shadeColor(monster.color, -42);
   ctx.beginPath();
-  for (let i = 0; i < spikes * 2; i++) {
-    const angle = (Math.PI * 2 * i) / (spikes * 2) - Math.PI / 2;
-    const radius = i % 2 === 0 ? size * 1.08 : size * .88;
-    const px = Math.cos(angle) * radius;
-    const py = Math.sin(angle) * radius;
+  for (let i = 0; i < sides * 2; i++) {
+    const angle = (Math.PI * 2 * i) / (sides * 2);
+    const r = size * (i % 2 === 0 ? 1.02 : .86);
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r;
     if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
   }
   ctx.closePath();
   ctx.fill();
+
   ctx.shadowBlur = 0;
-  ctx.fillStyle = flash ? '#fff' : shadeColor(monster.color, 35);
-  ctx.beginPath(); ctx.arc(0, 0, size * .73, 0, Math.PI * 2); ctx.fill();
+  const gradient = ctx.createRadialGradient(-size * .28, -size * .35, size * .08, 0, 0, size * 1.1);
+  gradient.addColorStop(0, flash ? '#ffffff' : shadeColor(monster.color, 45));
+  gradient.addColorStop(.55, color);
+  gradient.addColorStop(1, flash ? '#e8e8e8' : shadeColor(monster.color, -28));
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(0, 0, size * .79, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Armour ridges/spikes grow with rarity.
+  ctx.fillStyle = flash ? '#fff' : shadeColor(monster.color, -30);
+  for (let i = 0; i < spikes; i++) {
+    const angle = (Math.PI * 2 * i) / spikes + .15;
+    const inner = size * .67;
+    const outer = size * (monster.tierIndex >= 6 ? 1.14 : .98);
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle - .19) * inner, Math.sin(angle - .19) * inner);
+    ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+    ctx.lineTo(Math.cos(angle + .19) * inner, Math.sin(angle + .19) * inner);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   // Face plate and eyes.
-  ctx.fillStyle = flash ? '#d8d8d8' : '#18271f';
-  ctx.beginPath();
-  ctx.ellipse(0, size * .08, size * .52, size * .36, 0, 0, Math.PI * 2);
+  ctx.fillStyle = flash ? '#f4f4f4' : 'rgba(12,20,24,.72)';
+  roundedRect(ctx, -size * .43, -size * .17, size * .86, size * .48, Math.max(4, size * .12));
   ctx.fill();
-  ctx.fillStyle = '#f4f2df';
+  const eyeSize = Math.max(2, size * .105);
+  ctx.fillStyle = flash ? '#777' : '#f4fbef';
   ctx.beginPath();
-  ctx.arc(-size * .18, -size * .02, Math.max(2, size * .09), 0, Math.PI * 2);
-  ctx.arc(size * .18, -size * .02, Math.max(2, size * .09), 0, Math.PI * 2);
+  ctx.arc(-size * .17, size * .02, eyeSize, 0, Math.PI * 2);
+  ctx.arc(size * .17, size * .02, eyeSize, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#263128';
+  ctx.fillStyle = '#17211b';
   ctx.beginPath();
-  ctx.arc(-size * .16, -size * .02, Math.max(1, size * .04), 0, Math.PI * 2);
-  ctx.arc(size * .16, -size * .02, Math.max(1, size * .04), 0, Math.PI * 2);
+  ctx.arc(-size * .15, size * .02, eyeSize * .42, 0, Math.PI * 2);
+  ctx.arc(size * .19, size * .02, eyeSize * .42, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = flash ? '#bbb' : '#18271f';
-  ctx.lineWidth = Math.max(1.5, size * .055);
-  ctx.beginPath(); ctx.arc(0, size * .2, size * .18, .2, Math.PI - .2); ctx.stroke();
+  ctx.strokeStyle = flash ? '#777' : 'rgba(10,18,18,.8)';
+  ctx.lineWidth = Math.max(1.5, size * .035);
+  ctx.beginPath();
+  ctx.moveTo(-size * .13, size * .25);
+  ctx.lineTo(size * .13, size * .25);
+  ctx.stroke();
   ctx.restore();
 
   ctx.save();
   ctx.textAlign = 'center';
-  ctx.font = `900 ${Math.max(9, Math.min(13, size * .28))}px Inter, sans-serif`;
-  ctx.fillStyle = monster.color;
-  ctx.shadowColor = '#071109'; ctx.shadowBlur = 5;
-  ctx.fillText(monster.rarity.toUpperCase(), x, y - size - 17);
-  const barWidth = Math.max(46, Math.min(150, size * 3));
+  ctx.font = `900 ${Math.max(9, Math.min(16, size * .17))}px Inter, sans-serif`;
+  ctx.fillStyle = flash ? '#fff' : monster.color;
+  ctx.shadowColor = '#09120c';
+  ctx.shadowBlur = 5;
+  ctx.fillText(monster.rarity.toUpperCase(), x, y - size - 14);
+  const barWidth = Math.max(46, Math.min(190, size * 2.45));
   const barY = y + size + 8;
-  ctx.fillStyle = 'rgba(0,0,0,.66)';
-  roundedRect(ctx, x - barWidth / 2, barY, barWidth, 6, 3); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.68)';
+  roundedRect(ctx, x - barWidth / 2, barY, barWidth, 7, 4);
+  ctx.fill();
   ctx.fillStyle = monster.color;
-  roundedRect(ctx, x - barWidth / 2, barY, barWidth * Math.max(0, monster.hp / monster.maxHp), 6, 3); ctx.fill();
-  ctx.font = '700 8px Inter, sans-serif';
-  ctx.fillStyle = '#edf4e7';
-  ctx.fillText(`${numberFormat.format(Math.ceil(monster.hp))} / ${numberFormat.format(monster.maxHp)} HP`, x, barY + 15);
+  roundedRect(ctx, x - barWidth / 2, barY, barWidth * Math.max(0, monster.hp / monster.maxHp), 7, 4);
+  ctx.fill();
+  ctx.font = `800 ${Math.max(8, Math.min(11, size * .085))}px Inter, sans-serif`;
+  ctx.fillStyle = '#f2f5ed';
+  ctx.fillText(`${numberFormat.format(Math.ceil(monster.hp))} / ${numberFormat.format(monster.maxHp)} HP`, x, barY + 17);
   ctx.restore();
 }
 
+
+
 function shadeColor(hex, amount) {
-  const value = parseInt(hex.slice(1), 16);
-  const r = Math.max(0, (value >> 16) - amount);
-  const g = Math.max(0, ((value >> 8) & 255) - amount);
-  const b = Math.max(0, (value & 255) - amount);
+  const value = hex.replace('#', '');
+  const num = parseInt(value, 16);
+  const r = Math.max(0, Math.min(255, (num >> 16) + amount));
+  const g = Math.max(0, Math.min(255, ((num >> 8) & 255) + amount));
+  const b = Math.max(0, Math.min(255, (num & 255) + amount));
   return `rgb(${r},${g},${b})`;
 }
+
+
 
 function roundedRect(context, x, y, width, height, radius) {
   context.beginPath();
   context.roundRect(x, y, width, height, radius);
 }
 
+function drawClassicAvatarBody(context, radius, hit = false, equipped = false, swing = 0) {
+  if (swing > 0 && equipped) {
+    context.strokeStyle = `rgba(247,255,235,${Math.min(1, swing / .22)})`;
+    context.lineWidth = 5;
+    context.lineCap = 'round';
+    context.beginPath();
+    context.arc(0, 0, radius + 39, -.94, .94);
+    context.stroke();
+  }
+  context.shadowColor = hit ? '#fff' : '#9ee9d2';
+  context.shadowBlur = hit ? 28 : 18;
+  const body = hit ? '#ffffff' : '#65c9bd';
+  const gradient = context.createRadialGradient(-7, -9, 2, 0, 0, radius + 6);
+  gradient.addColorStop(0, hit ? '#fff' : '#e4fff1');
+  gradient.addColorStop(.35, body);
+  gradient.addColorStop(1, hit ? '#e9e9e9' : '#287b81');
+  context.fillStyle = gradient;
+  context.beginPath();
+  context.arc(0, 0, radius, 0, Math.PI * 2);
+  context.fill();
+  context.shadowBlur = 0;
+  context.strokeStyle = hit ? '#fff' : '#d6fff0';
+  context.lineWidth = 2.4;
+  context.beginPath();
+  context.arc(0, 0, Math.max(1, radius - 3), 0, Math.PI * 2);
+  context.stroke();
+  context.fillStyle = hit ? '#fff' : '#183b43';
+  roundedRect(context, -10, -5, 20, 11, 5);
+  context.fill();
+  context.fillStyle = hit ? '#aaa' : '#f2fff1';
+  context.beginPath();
+  context.arc(-4, 0, 2, 0, Math.PI * 2);
+  context.arc(4, 0, 2, 0, Math.PI * 2);
+  context.fill();
+
+  if (equipped) {
+    context.save();
+    context.translate(10, 0);
+    context.rotate(-.28);
+    context.lineCap = 'round';
+    context.strokeStyle = '#9b6b3d';
+    context.lineWidth = 5;
+    context.beginPath(); context.moveTo(18, 0); context.lineTo(52, 0); context.stroke();
+    context.fillStyle = '#d8d1bc';
+    context.beginPath(); context.moveTo(23, -5); context.lineTo(57, 0); context.lineTo(23, 5); context.closePath(); context.fill();
+    context.strokeStyle = '#ead7a8';
+    context.lineWidth = 3;
+    context.beginPath(); context.moveTo(18, -10); context.lineTo(18, 10); context.stroke();
+    context.restore();
+  }
+}
+
+// LOCKED v0.5.0 player art. Keep this renderer unchanged unless explicitly requested.
 function drawPlayer(cameraX, cameraY) {
   const player = game.player;
-  const x = window.innerWidth / 2 + player.x - cameraX;
-  const y = window.innerHeight / 2 + player.y - cameraY;
+  const point = worldToScreen(player.x, player.y, cameraX, cameraY);
+  const x = point.x;
+  const y = point.y;
   const hit = player.hitFlash > 0;
-  const equipped = game.inventory.find(item => item.id === game.equippedSwordId);
-
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(player.facing);
-  // A clean rounded adventurer body, not a flower.
-  ctx.shadowColor = hit ? '#ffffff' : '#9ee9d2';
-  ctx.shadowBlur = hit ? 26 : 17;
-  ctx.fillStyle = hit ? '#ffffff' : '#83d9cc';
-  ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2); ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.strokeStyle = hit ? '#fff' : '#d4fff0';
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(0, 0, 12, -.9, 1.25); ctx.stroke();
-  ctx.fillStyle = hit ? '#cfcfcf' : '#c7f5e6';
-  ctx.beginPath(); ctx.arc(0, 0, 8.4, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#183b37';
-  ctx.beginPath(); ctx.arc(3, -3, 1.7, 0, Math.PI * 2); ctx.arc(3, 3, 1.7, 0, Math.PI * 2); ctx.fill();
-
-  if (equipped) {
-    const progress = player.swing > 0 ? 1 - player.swing / (player.swingDuration || .23) : 1;
-    const swingAngle = player.swing > 0 ? 1.4 - progress * 2.8 : -.2;
-    ctx.save();
-    ctx.translate(9, 1);
-    ctx.rotate(swingAngle);
-    // Guard and grip at the hand; blade points forward and is only drawn when equipped.
-    ctx.strokeStyle = '#785333'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-1, 0); ctx.lineTo(10, 0); ctx.stroke();
-    ctx.strokeStyle = '#d7bd8e'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(10, -7); ctx.lineTo(10, 7); ctx.stroke();
-    ctx.fillStyle = '#e8dfc7';
-    ctx.beginPath(); ctx.moveTo(10, -4); ctx.lineTo(47, 0); ctx.lineTo(10, 4); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#fff1cb'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(43, 0); ctx.stroke();
-    ctx.restore();
-  }
-
-  if (player.swing > 0 && equipped) {
-    const progress = 1 - player.swing / (player.swingDuration || .23);
-    ctx.save();
-    ctx.strokeStyle = `rgba(225,248,255,${Math.sin(progress * Math.PI) * .92})`;
-    ctx.lineWidth = 8;
+  if (player.swing > 0) {
+    ctx.strokeStyle = `rgba(247,255,235,${Math.min(1, player.swing / .22)})`;
+    ctx.lineWidth = 5;
     ctx.lineCap = 'round';
-    // The slash sweeps from the upper-right across to the left side.
-    const slashAngle = 1.3 - progress * 2.6;
     ctx.beginPath();
-    ctx.arc(0, 0, 51, slashAngle - .58, slashAngle + .58);
+    ctx.arc(0, 0, 58, -.94, .94);
     ctx.stroke();
+  }
+  ctx.shadowColor = hit ? '#fff' : '#9ee9d2';
+  ctx.shadowBlur = hit ? 28 : 18;
+  const body = hit ? '#ffffff' : '#65c9bd';
+  const gradient = ctx.createRadialGradient(-7, -9, 2, 0, 0, 25);
+  gradient.addColorStop(0, hit ? '#fff' : '#e4fff1');
+  gradient.addColorStop(.35, body);
+  gradient.addColorStop(1, hit ? '#e9e9e9' : '#287b81');
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = hit ? '#fff' : '#d6fff0';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(0, 0, player.radius - 3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = hit ? '#fff' : '#183b43';
+  roundedRect(ctx, -10, -5, 20, 11, 5);
+  ctx.fill();
+  ctx.fillStyle = hit ? '#aaa' : '#f2fff1';
+  ctx.beginPath();
+  ctx.arc(-4, 0, 2, 0, Math.PI * 2);
+  ctx.arc(4, 0, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // The sword is drawn only while it is equipped in the bottom weapon slot.
+  if (game.equippedSwordId) {
+    ctx.save();
+    ctx.translate(10, 0);
+    ctx.rotate(-.28);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#9b6b3d';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(52, 0); ctx.stroke();
+    ctx.fillStyle = '#d8d1bc';
+    ctx.beginPath(); ctx.moveTo(23, -5); ctx.lineTo(57, 0); ctx.lineTo(23, 5); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ead7a8';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(18, -10); ctx.lineTo(18, 10); ctx.stroke();
     ctx.restore();
   }
   ctx.restore();
@@ -1241,60 +1504,55 @@ function drawPlayer(cameraX, cameraY) {
   ctx.fillStyle = 'rgba(0,0,0,.7)';
   ctx.font = '800 11px Inter, sans-serif';
   ctx.textAlign = 'center';
-  ctx.shadowColor = '#0b160e'; ctx.shadowBlur = 4;
-  ctx.fillText(game.name, x, y - 27);
+  ctx.fillText(game.name, x, y - 30);
   ctx.restore();
 }
+
+
+
+
 
 function drawRemotePlayer(remote, cameraX, cameraY) {
-  const x = window.innerWidth / 2 + remote.x - cameraX;
-  const y = window.innerHeight / 2 + remote.y - cameraY;
+  const point = worldToScreen(remote.x, remote.y, cameraX, cameraY);
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(point.x, point.y);
   ctx.rotate(remote.facing || 0);
-  ctx.shadowColor = '#b6a7ff'; ctx.shadowBlur = 14;
-  ctx.fillStyle = '#b5a8ff';
-  ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = '#eee9ff';
-  ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#342b59';
-  ctx.beginPath(); ctx.arc(3, -3, 1.5, 0, Math.PI * 2); ctx.arc(3, 3, 1.5, 0, Math.PI * 2); ctx.fill();
+  drawClassicAvatarBody(ctx, 19, false, Boolean(remote.equippedSwordId), 0);
   ctx.restore();
   ctx.save();
-  ctx.textAlign = 'center'; ctx.font = '800 10px Inter, sans-serif';
-  ctx.fillStyle = '#e6ddff'; ctx.shadowColor = '#111'; ctx.shadowBlur = 5;
-  ctx.fillText(`${remote.name} · LVL ${remote.level}`, x, y - 25);
+  ctx.textAlign = 'center';
+  ctx.font = '800 10px Inter, sans-serif';
+  ctx.fillStyle = '#e6f6ea';
+  ctx.shadowColor = '#111'; ctx.shadowBlur = 5;
+  ctx.fillText(`${remote.name} · LVL ${remote.level}`, point.x, point.y - 31);
   ctx.restore();
 }
 
+
+
 function drawCorpse(corpse, cameraX, cameraY) {
-  const x = window.innerWidth / 2 + corpse.x - cameraX;
-  const y = window.innerHeight / 2 + corpse.y - cameraY;
+  const point = worldToScreen(corpse.x, corpse.y, cameraX, cameraY);
   ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate((corpse.facing || 0) + .75);
-  ctx.globalAlpha = .55;
-  ctx.fillStyle = '#42665d'; ctx.beginPath(); ctx.ellipse(0, 10, 25, 11, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#6b9b8d'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#b7d8cc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.stroke();
+  ctx.translate(point.x, point.y);
+  ctx.rotate((corpse.facing || 0) + Math.PI / 2);
+  ctx.globalAlpha = .62;
+  drawClassicAvatarBody(ctx, 19, true, Boolean(corpse.equippedSwordId), 0);
   ctx.restore();
 }
+
+
 
 function drawDeathAvatar() {
   const c = deathAvatarCtx;
   c.clearRect(0, 0, deathAvatar.width, deathAvatar.height);
   c.save();
-  c.translate(50, 47);
-  c.rotate(-.3);
-  c.globalAlpha = .9;
-  c.fillStyle = '#587d72'; c.beginPath(); c.ellipse(0, 12, 32, 17, -.15, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#83d9cc'; c.beginPath(); c.arc(0, -2, 17, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = '#d4fff0'; c.lineWidth = 3; c.beginPath(); c.arc(0, -2, 12, 0, Math.PI * 2); c.stroke();
-  c.strokeStyle = '#233a35'; c.lineWidth = 2.5;
-  c.beginPath(); c.moveTo(-7, -8); c.lineTo(-2, -3); c.moveTo(-2, -8); c.lineTo(-7, -3); c.moveTo(4, -8); c.lineTo(9, -3); c.moveTo(9, -8); c.lineTo(4, -3); c.stroke();
+  c.translate(50, 46);
+  c.rotate(-.45);
+  drawClassicAvatarBody(c, 19, true, false, 0);
   c.restore();
 }
+
+
 
 function drawParticlesAndNumbers(cameraX, cameraY) {
   for (const particle of game.particles) {
@@ -1325,49 +1583,50 @@ function drawParticlesAndNumbers(cameraX, cameraY) {
 function drawMinimap() {
   const width = minimap.width;
   const height = minimap.height;
-  const cx = width / 2;
-  const cy = height / 2;
-  const radius = 72;
   miniCtx.clearRect(0, 0, width, height);
   miniCtx.fillStyle = 'rgba(10,22,13,.96)';
   miniCtx.fillRect(0, 0, width, height);
-  for (let i = 9; i >= 1; i--) {
+  const pad = 9;
+  const mapW = width - pad * 2;
+  const mapH = height - pad * 2;
+  const mapX = (x) => pad + ((x - WORLD.left) / WORLD_WIDTH) * mapW;
+  const mapY = (y) => pad + ((y - WORLD.top) / WORLD_HEIGHT) * mapH;
+  miniCtx.fillStyle = '#203a29';
+  miniCtx.fillRect(pad, pad, mapW, mapH);
+  miniCtx.lineCap = 'round';
+  miniCtx.lineJoin = 'round';
+  for (const route of MAP_ROUTES) {
     miniCtx.beginPath();
-    miniCtx.arc(cx, cy, radius * (i + 1) / 10, 0, Math.PI * 2);
-    miniCtx.arc(cx, cy, radius * i / 10, 0, Math.PI * 2, true);
-    miniCtx.fillStyle = RARITIES[i].zone;
-    miniCtx.fill('evenodd');
-  }
-  miniCtx.beginPath();
-  miniCtx.arc(cx, cy, radius / 10, 0, Math.PI * 2);
-  miniCtx.fillStyle = RARITIES[0].zone;
-  miniCtx.fill();
-  miniCtx.strokeStyle = 'rgba(230,243,221,.45)';
-  miniCtx.lineWidth = 1;
-  for (let i = 1; i <= 10; i++) {
-    miniCtx.beginPath();
-    miniCtx.arc(cx, cy, radius * i / 10, 0, Math.PI * 2);
+    route.points.forEach(([x, y], index) => index ? miniCtx.lineTo(mapX(x), mapY(y)) : miniCtx.moveTo(mapX(x), mapY(y)));
+    miniCtx.strokeStyle = '#18291d';
+    miniCtx.lineWidth = 8;
+    miniCtx.stroke();
+    miniCtx.strokeStyle = ZONES[route.tier].color;
+    miniCtx.globalAlpha = .78;
+    miniCtx.lineWidth = 5;
     miniCtx.stroke();
   }
-  for (const monster of game.monsters) {
-    if (!monster.isBoss) continue;
-    const mx = cx + (monster.x / WORLD_RADIUS) * radius;
-    const my = cy + (monster.y / WORLD_RADIUS) * radius;
-    miniCtx.fillStyle = monster.color;
+  miniCtx.globalAlpha = 1;
+  for (let i = 0; i < ZONES.length; i++) {
+    const zone = ZONES[i];
+    miniCtx.fillStyle = zone.color;
     miniCtx.beginPath();
-    miniCtx.arc(mx, my, 2.8, 0, Math.PI * 2);
+    miniCtx.arc(mapX(zone.x), mapY(zone.y), i >= 7 ? 5 : 4, 0, Math.PI * 2);
     miniCtx.fill();
   }
-  const px = cx + (game.player.x / WORLD_RADIUS) * radius;
-  const py = cy + (game.player.y / WORLD_RADIUS) * radius;
   miniCtx.fillStyle = '#fff';
   miniCtx.beginPath();
-  miniCtx.arc(px, py, 4, 0, Math.PI * 2);
+  miniCtx.arc(mapX(game.player.x), mapY(game.player.y), 4, 0, Math.PI * 2);
   miniCtx.fill();
-  miniCtx.strokeStyle = '#223b2b';
-  miniCtx.lineWidth = 1.5;
+  miniCtx.strokeStyle = '#15271b';
+  miniCtx.lineWidth = 1.4;
   miniCtx.stroke();
+  miniCtx.strokeStyle = 'rgba(230,243,221,.5)';
+  miniCtx.lineWidth = 1;
+  miniCtx.strokeRect(pad, pad, mapW, mapH);
 }
+
+
 
 function draw() {
   if (!game) return;
@@ -1375,12 +1634,13 @@ function draw() {
   const cameraY = game.player.y;
   drawGarden(cameraX, cameraY);
   for (const monster of game.monsters) drawMonster(monster, cameraX, cameraY);
-  for (const corpse of (game.corpses || [])) drawCorpse(corpse, cameraX, cameraY);
   for (const remote of remotePlayers.values()) drawRemotePlayer(remote, cameraX, cameraY);
   drawParticlesAndNumbers(cameraX, cameraY);
   if (!game.dead) drawPlayer(cameraX, cameraY);
-  drawMinimap();
+  drawCanvasHud();
 }
+
+
 
 function updateHud(force = false) {
   if (!game) return;
@@ -1395,6 +1655,242 @@ function updateHud(force = false) {
   document.querySelector('#xp-label').textContent = `${player.xp} / ${player.nextXp}`;
   document.querySelector('#xp-fill').style.width = `${Math.max(0, player.xp / player.nextXp) * 100}%`;
   chatOnlineCount.textContent = networkReady ? `${remotePlayers.size + 1} ONLINE` : 'LOCAL';
+}
+
+const canvasUi = { hits: [], chatFocused: false };
+
+function uiHit(id, x, y, width, height, extra = {}) {
+  canvasUi.hits.push({ id, x, y, width, height, ...extra });
+}
+
+function canvasPanel(x, y, width, height, fill = 'rgba(8,17,11,.86)', stroke = 'rgba(189,222,185,.22)', radius = 9) {
+  ctx.save();
+  ctx.fillStyle = fill;
+  roundedRect(ctx, x, y, width, height, radius);
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1;
+  roundedRect(ctx, x, y, width, height, radius);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function canvasText(text, x, y, size = 10, color = '#edf5e9', weight = 800, align = 'left') {
+  ctx.save();
+  ctx.font = `${weight} ${size}px Inter, Arial, sans-serif`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = color;
+  ctx.fillText(String(text), x, y);
+  ctx.restore();
+}
+
+function canvasButton(text, x, y, width, height, id, accent = false) {
+  canvasPanel(x, y, width, height, accent ? 'rgba(169,223,133,.18)' : 'rgba(8,17,11,.88)', accent ? 'rgba(169,223,133,.62)' : 'rgba(189,222,185,.24)', 7);
+  canvasText(text, x + width / 2, y + height / 2 + 4, 10, accent ? '#d7f6c7' : '#e8f2e3', 900, 'center');
+  uiHit(id, x, y, width, height);
+}
+
+function drawCanvasHud() {
+  if (!game) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const compact = w < 700;
+  canvasUi.hits = [];
+
+  // Top player status — drawn on the game canvas, not exposed as editable page text.
+  const topGradient = ctx.createLinearGradient(0, 0, 0, 92);
+  topGradient.addColorStop(0, 'rgba(8,17,11,.92)');
+  topGradient.addColorStop(1, 'rgba(8,17,11,.38)');
+  ctx.fillStyle = topGradient;
+  ctx.fillRect(0, 0, w, 88);
+  ctx.strokeStyle = 'rgba(189,222,185,.12)';
+  ctx.beginPath(); ctx.moveTo(0, 87.5); ctx.lineTo(w, 87.5); ctx.stroke();
+  canvasText(game.name, 16, 22, 12, '#f2f6ed', 900);
+  canvasText(`LVL ${game.player.level}`, 216, 22, 10, '#b8e995', 900, 'right');
+  const barX = 16, barW = compact ? 174 : 214;
+  canvasText('HEALTH', barX, 39, 8, '#c2d1bc', 900);
+  canvasText(`${Math.ceil(game.player.hp)} / ${game.player.maxHp}`, barX + barW, 39, 8, '#dbe6d5', 800, 'right');
+  ctx.fillStyle = 'rgba(255,255,255,.13)'; roundedRect(ctx, barX, 44, barW, 6, 4); ctx.fill();
+  ctx.fillStyle = '#e56e79'; roundedRect(ctx, barX, 44, barW * Math.max(0, game.player.hp / game.player.maxHp), 6, 4); ctx.fill();
+  canvasText('XP', barX, 65, 8, '#c2d1bc', 900);
+  canvasText(`${game.player.xp} / ${game.player.nextXp}`, barX + barW, 65, 8, '#dbe6d5', 800, 'right');
+  ctx.fillStyle = 'rgba(255,255,255,.13)'; roundedRect(ctx, barX, 70, barW, 4, 3); ctx.fill();
+  ctx.fillStyle = '#a9df85'; roundedRect(ctx, barX, 70, barW * Math.max(0, game.player.xp / game.player.nextXp), 4, 3); ctx.fill();
+
+  const status = networkReady ? `${remotePlayers.size + 1} ONLINE` : (onlineLabel.textContent || 'SETUP REQUIRED');
+  canvasText(status, w - 66, 25, compact ? 7 : 8, networkReady ? '#a9df85' : '#aab7a5', 900, 'right');
+  canvasPanel(w - 48, 10, 36, 36, 'rgba(8,17,11,.86)', 'rgba(189,222,185,.30)', 8);
+  canvasText('×', w - 30, 35, 24, '#f0f6eb', 500, 'center');
+  uiHit('back', w - 52, 8, 42, 40);
+
+  // Chat panel: the actual keyboard input is an off-screen native input; all visible UI is Canvas.
+  const chatW = compact ? Math.min(228, w - 28) : Math.min(310, Math.max(250, w * .25));
+  const chatH = compact ? 120 : 134;
+  const chatX = 14;
+  const chatY = h - (compact ? 218 : 222);
+  canvasPanel(chatX, chatY, chatW, chatH, 'rgba(8,17,11,.83)', 'rgba(189,222,185,.18)', 8);
+  canvasText('GARDEN CHAT', chatX + 10, chatY + 17, 8, '#b8d6a6', 900);
+  canvasText(networkReady ? `${remotePlayers.size + 1} ONLINE` : 'LOCAL CHAT', chatX + chatW - 10, chatY + 17, 7, '#8fa38b', 800, 'right');
+  const messages = [...chatLines.children].slice(-4);
+  let lineY = chatY + 36;
+  for (const line of messages) {
+    const isBoss = line.classList.contains('boss');
+    const isUser = line.classList.contains('user');
+    canvasText(line.textContent.slice(0, compact ? 36 : 52), chatX + 10, lineY, 9, isBoss ? '#ffdc82' : (isUser ? '#e4eddf' : '#b5d99a'), isBoss ? 900 : 600);
+    lineY += 16;
+  }
+  const inputY = chatY + chatH - 32;
+  canvasPanel(chatX + 8, inputY, chatW - 16, 24, canvasUi.chatFocused ? 'rgba(30,53,35,.96)' : 'rgba(255,255,255,.055)', canvasUi.chatFocused ? 'rgba(169,223,133,.72)' : 'rgba(189,222,185,.16)', 5);
+  const inputText = chatInput.value || (canvasUi.chatFocused ? '' : 'Click here to type a message...');
+  canvasText(inputText.slice(0, compact ? 29 : 43) || ' ', chatX + 15, inputY + 16, 8, chatInput.value ? '#edf5e9' : '#82967e', 500);
+  canvasText('➤', chatX + chatW - 19, inputY + 16, 11, '#b8e995', 900, 'center');
+  uiHit('chat', chatX + 5, inputY - 2, chatW - 10, 29);
+
+  // SWORDS and MOBS controls.
+  const toggleX = 14;
+  const toggleW = compact ? 118 : 136;
+  const toggleH = 33;
+  const swordY = h - 82;
+  const mobsY = h - 43;
+  canvasButton('⚔  SWORDS  [Z]', toggleX, swordY, toggleW, toggleH, 'swords');
+  canvasButton('👾  MOBS  [V]', toggleX, mobsY, toggleW, toggleH, 'mobs');
+
+  // One visible equipment slot at the bottom centre. An empty slot is simply empty.
+  const slotSize = compact ? 58 : 68;
+  const slotX = Math.round(w / 2 - slotSize / 2);
+  const slotY = h - slotSize - 12;
+  const equipped = game.inventory.find(item => item.id === game.equippedSwordId) || null;
+  const slotStroke = equipped ? equipped.color : 'rgba(190,207,185,.52)';
+  canvasPanel(slotX, slotY, slotSize, slotSize, 'rgba(9,18,12,.90)', slotStroke, 10);
+  if (equipped) {
+    ctx.save(); ctx.translate(slotX + slotSize / 2, slotY + slotSize / 2); drawSwordIconOn(ctx, slotSize * .56, equipped.color || '#c99b60'); ctx.restore();
+  }
+  canvasText('1', slotX + 7, slotY + 12, 8, '#8da18a', 900);
+  uiHit('weapon-slot', slotX, slotY, slotSize, slotSize);
+
+  // Mini-map (including biome rooms) is painted into the main Canvas. Boss positions are intentionally omitted.
+  drawMinimap();
+  const mapSize = compact ? 104 : 132;
+  const mapFrame = mapSize + 12;
+  const mapX = w - mapFrame - 12;
+  const mapY = h - mapFrame - 12;
+  canvasPanel(mapX, mapY, mapFrame, mapFrame + 18, 'rgba(8,17,11,.84)', 'rgba(189,222,185,.22)', 8);
+  ctx.drawImage(minimap, mapX + 6, mapY + 6, mapSize, mapSize);
+  canvasText('WORLD MAP', mapX + mapFrame / 2, mapY + mapSize + 15, 7, '#b3c8aa', 900, 'center');
+
+  // Inventory overlays.
+  if (!swordsPanel.hidden) drawCanvasInventoryPanel('swords', w, h, compact);
+  if (!mobsPanel.hidden) drawCanvasInventoryPanel('mobs', w, h, compact);
+
+  if (game.dead) drawCanvasDeathScreen(w, h);
+  if (isReturningToMenu) drawCanvasLoading(w, h);
+}
+
+function drawCanvasInventoryPanel(type, w, h, compact) {
+  const isSwords = type === 'swords';
+  const width = Math.min(compact ? 238 : 278, w - 28);
+  const height = isSwords ? 190 : 230;
+  const x = 14;
+  const y = Math.max(94, h - (isSwords ? 292 : 332));
+  canvasPanel(x, y, width, height, 'rgba(8,17,11,.96)', 'rgba(189,222,185,.30)', 9);
+  canvasText(isSwords ? '⚔  SWORDS' : '👾  MOBS', x + 12, y + 20, 10, '#f0f6eb', 900);
+  canvasText(isSwords ? 'INVENTORY' : 'DISCOVERIES', x + width - 34, y + 20, 7, '#8fa38b', 800, 'right');
+  canvasText('×', x + width - 14, y + 20, 17, '#cbd8c6', 600, 'center');
+  uiHit(`${type}-close`, x + width - 30, y + 4, 24, 24);
+
+  if (isSwords) {
+    const available = game.inventory.filter(item => item.id !== game.equippedSwordId);
+    if (!available.length) {
+      canvasText(game.equippedSwordId ? 'Your sword is equipped in the slot.' : 'No swords in your inventory.', x + 12, y + 68, 9, '#9bac96', 600);
+      return;
+    }
+    const cols = 3;
+    const cellW = 78, cellH = 104;
+    available.slice(0, 6).forEach((sword, index) => {
+      const col = index % cols, row = Math.floor(index / cols);
+      const cx = x + 10 + col * (cellW + 4);
+      const cy = y + 34 + row * 104;
+      canvasPanel(cx, cy, cellW, cellH - 6, 'rgba(255,255,255,.045)', sword.color || '#a7aaa3', 7);
+      ctx.save(); ctx.translate(cx + cellW / 2, cy + 40); drawSwordIconOn(ctx, 48, sword.color || '#c99b60'); ctx.restore();
+      canvasText(sword.name.slice(0, 12), cx + cellW / 2, cy + 76, 8, '#edf5e9', 800, 'center');
+      canvasText(`${sword.rarity} · ${sword.damage}`, cx + cellW / 2, cy + 89, 7, sword.color || '#c99b60', 800, 'center');
+      uiHit('sword-item', cx, cy, cellW, cellH - 6, { index });
+    });
+    return;
+  }
+
+  const cellW = (width - 22) / 5;
+  const cellH = 83;
+  RARITIES.forEach((rarity, index) => {
+    const col = index % 5, row = Math.floor(index / 5);
+    const cx = x + 8 + col * cellW;
+    const cy = y + 34 + row * cellH;
+    const kills = game.killCounts[index] || 0;
+    const unlocked = kills > 0;
+    canvasPanel(cx + 1, cy, cellW - 4, 77, 'rgba(255,255,255,.035)', rarity.color, 5);
+    ctx.save(); ctx.translate(cx + cellW / 2 - 1, cy + 29); drawMonsterIconOn(ctx, 40, rarity.color, !unlocked); ctx.restore();
+    canvasText(unlocked ? rarity.name : 'LOCKED', cx + cellW / 2 - 1, cy + 59, 6.5, unlocked ? rarity.color : '#738071', 900, 'center');
+    canvasText(unlocked ? `${kills} KILLS` : '???', cx + cellW / 2 - 1, cy + 70, 6, '#aebba8', 700, 'center');
+  });
+}
+
+function drawCanvasDeathScreen(w, h) {
+  ctx.fillStyle = 'rgba(4,10,6,.78)';
+  ctx.fillRect(0, 0, w, h);
+  const cardW = Math.min(360, w - 34);
+  const cardH = 370;
+  const x = (w - cardW) / 2;
+  const y = (h - cardH) / 2;
+  canvasPanel(x, y, cardW, cardH, 'rgba(18,31,22,.98)', 'rgba(222,139,145,.54)', 14);
+  canvasText('YOU WERE DEFEATED BY', w / 2, y + 42, 9, '#f0a0a5', 900, 'center');
+  canvasText((game.player.lastDamager || 'UNKNOWN').toUpperCase().slice(0, 28), w / 2, y + 76, 22, '#f4f7f0', 900, 'center');
+  ctx.save(); ctx.translate(w / 2, y + 145); ctx.rotate(-.52); drawClassicAvatarBody(ctx, 25, true, Boolean(game.equippedSwordId), 0); ctx.restore();
+  canvasText(`LEVEL ${game.player.level}  ·  ${game.kills} MONSTERS DEFEATED`, w / 2, y + 204, 8, '#b2c2ad', 800, 'center');
+  canvasButton('RESTART', x + 48, y + 242, cardW - 96, 43, 'restart', true);
+  canvasButton('BACK', x + 48, y + 298, cardW - 96, 36, 'death-back');
+}
+
+function drawCanvasLoading(w, h) {
+  ctx.fillStyle = 'rgba(4,10,6,.80)';
+  ctx.fillRect(0, 0, w, h);
+  canvasText('LOADING...', w / 2, h / 2 + 6, 19, '#eaf4e5', 900, 'center');
+  ctx.strokeStyle = 'rgba(169,223,133,.18)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(w / 2, h / 2 - 28, 15, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#a9df85'; ctx.beginPath(); ctx.arc(w / 2, h / 2 - 28, 15, -Math.PI / 2, Math.PI * .65); ctx.stroke();
+}
+
+function handleCanvasUiClick(x, y) {
+  if (!game || isReturningToMenu) return true;
+  for (let i = canvasUi.hits.length - 1; i >= 0; i--) {
+    const hit = canvasUi.hits[i];
+    if (x < hit.x || y < hit.y || x > hit.x + hit.width || y > hit.y + hit.height) continue;
+    if (game.dead) {
+      if (hit.id === 'restart') restartAfterDeath();
+      else if (hit.id === 'death-back' || hit.id === 'back') backToMenu();
+      return true;
+    }
+    if (hit.id === 'back') { backToMenu(); return true; }
+    if (hit.id === 'chat') {
+      canvasUi.chatFocused = true;
+      chatInput.focus({ preventScroll: true });
+      return true;
+    }
+    if (hit.id === 'swords') { toggleInventory('swords'); return true; }
+    if (hit.id === 'mobs') { toggleInventory('mobs'); return true; }
+    if (hit.id === 'swords-close') { swordsPanel.hidden = true; return true; }
+    if (hit.id === 'mobs-close') { mobsPanel.hidden = true; return true; }
+    if (hit.id === 'weapon-slot') { weaponSlot.click(); return true; }
+    if (hit.id === 'sword-item') {
+      const item = inventoryGrid.children[hit.index];
+      if (item) item.click();
+      return true;
+    }
+    return true;
+  }
+  if (game.dead) return true;
+  if (canvasUi.chatFocused) { chatInput.blur(); canvasUi.chatFocused = false; }
+  return false;
 }
 
 function loop(now) {
@@ -1414,6 +1910,7 @@ window.addEventListener('keydown', (event) => {
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key) && game && !gameScreen.hidden) {
     event.preventDefault();
   }
+  if (key === 'escape' && game && !game.dead) { if (!swordsPanel.hidden) swordsPanel.hidden = true; else if (!mobsPanel.hidden) mobsPanel.hidden = true; else if (canvasUi.chatFocused) { chatInput.blur(); canvasUi.chatFocused = false; } return; }
   if (key === 'z' && game && !game.dead && !event.repeat) { toggleInventory('swords'); return; }
   if (key === 'v' && game && !game.dead && !event.repeat) { toggleInventory('mobs'); return; }
   if (key === '1' && game && !game.dead && !event.repeat) { weaponSlot.click(); return; }
@@ -1421,6 +1918,7 @@ window.addEventListener('keydown', (event) => {
   if (key === ' ' && game && !game.dead && !event.repeat) attack();
 });
 window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
+chatInput.addEventListener('blur', () => { canvasUi.chatFocused = false; });
 window.addEventListener('blur', () => { keys.clear(); if (game) pointer.down = false; });
 
 canvas.addEventListener('pointermove', (event) => {
@@ -1429,9 +1927,16 @@ canvas.addEventListener('pointermove', (event) => {
   pointer.active = true;
 });
 canvas.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
   pointer.x = event.clientX;
   pointer.y = event.clientY;
   pointer.active = true;
+  const rect = canvas.getBoundingClientRect();
+  const handled = handleCanvasUiClick(event.clientX - rect.left, event.clientY - rect.top);
+  if (handled) {
+    pointer.down = false;
+    return;
+  }
   pointer.down = true;
   attack();
 });

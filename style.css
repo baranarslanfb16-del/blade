@@ -202,3 +202,27 @@ h1 span { color: var(--lime); }
   .game-tip { bottom: 94px; }
   .mobile-controls { bottom: 220px; }
 }
+
+
+/* v0.6.1: all visible in-game UI is rendered on the main Canvas.
+   DOM controls remain only as invisible keyboard/accessibility backing elements. */
+.game-hud,
+.inventory-dock,
+.weapon-slot,
+.minimap-wrap,
+.game-tip,
+.mobile-controls,
+.return-loading,
+.game-over {
+  display: none !important;
+}
+.game-chat {
+  position: fixed !important;
+  left: -10000px !important;
+  top: 0 !important;
+  width: 320px !important;
+  height: 80px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+}
