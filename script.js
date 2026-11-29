@@ -13,28 +13,75 @@ const canvas = document.querySelector('#game-canvas');
 const ctx = canvas.getContext('2d');
 const minimap = document.querySelector('#minimap');
 const miniCtx = minimap.getContext('2d');
+const swordsToggle = document.querySelector('#swords-toggle');
+const swordsPanel = document.querySelector('#swords-panel');
+const swordsClose = document.querySelector('#swords-close');
+const returnLoading = document.querySelector('#return-loading');
 
-const RING_WIDTH = 520;
-const WORLD_RADIUS = RING_WIDTH * 10;
-const HIGH_TIER_INTERVAL = 300;
 const numberFormat = new Intl.NumberFormat('en-US');
+const WORLD = { left: -1950, right: 1800, top: -1250, bottom: 2200 };
+const WORLD_WIDTH = WORLD.right - WORLD.left;
+const WORLD_HEIGHT = WORLD.bottom - WORLD.top;
+const MAP_PATH_HALF_WIDTH = 66;
 
-// Eternal's HP was not specified yet, so its zone is visible but it does not spawn.
-// Ultra's 600,000 HP interprets the supplied "600.00" as 600,000.
-const RARITIES = [
-  { name: 'Common', color: '#a7aaa3', zone: '#405342', hp: 20, speed: 43, damage: 4, xp: 5, size: 14, spawn: 2.7 },
-  { name: 'Unusual', color: '#79d45e', zone: '#3d593a', hp: 50, speed: 47, damage: 5, xp: 10, size: 17, spawn: 3.5 },
-  { name: 'Rare', color: '#65a9f3', zone: '#354f61', hp: 200, speed: 51, damage: 7, xp: 18, size: 20, spawn: 4.5 },
-  { name: 'Epic', color: '#b57ce8', zone: '#4d4263', hp: 1500, speed: 48, damage: 9, xp: 32, size: 24, spawn: 5.8 },
-  { name: 'Legendary', color: '#f2a64f', zone: '#654b32', hp: 10000, speed: 45, damage: 12, xp: 55, size: 28, spawn: 7.0 },
-  { name: 'Mythic', color: '#ec637c', zone: '#603845', hp: 100000, speed: 42, damage: 16, xp: 90, size: 33, spawn: 8.5 },
-  { name: 'Ultra', color: '#f5df63', zone: '#625c32', hp: 600000, speed: 38, damage: 22, xp: 180, size: 39, boss: true },
-  { name: 'Super', color: '#ef79c9', zone: '#62455f', hp: 1300000, speed: 35, damage: 28, xp: 260, size: 46, boss: true },
-  { name: 'Unique', color: '#54e0d0', zone: '#355e5a', hp: 30000000, speed: 32, damage: 35, xp: 420, size: 54, boss: true },
-  { name: 'Eternal', color: '#f4f0dc', zone: '#6b6b5b', hp: null, speed: 28, damage: 45, xp: 700, size: 63, disabled: true }
+// A connected, maze-like Garden layout based on the supplied pixel-map reference.
+// Each chamber is its own rarity area; corridors connect the chambers.
+const ZONES = [
+  { name: 'Common', color: '#a7aaa3', ground: '#31543b', x: -1190, y: 35, radius: 300 },
+  { name: 'Unusual', color: '#79d45e', ground: '#3e603a', x: -870, y: -650, radius: 275 },
+  { name: 'Rare', color: '#65a9f3', ground: '#344f62', x: -200, y: -720, radius: 290 },
+  { name: 'Epic', color: '#b57ce8', ground: '#4d4264', x: 500, y: -690, radius: 310 },
+  { name: 'Legendary', color: '#f2a64f', ground: '#665038', x: 1190, y: -420, radius: 390 },
+  { name: 'Mythic', color: '#ec637c', ground: '#633c4b', x: 1210, y: 360, radius: 410 },
+  { name: 'Ultra', color: '#f5df63', ground: '#625c35', x: 850, y: 1400, radius: 470 },
+  { name: 'Super', color: '#ef79c9', ground: '#62445e', x: -150, y: 1400, radius: 500 },
+  { name: 'Unique', color: '#54e0d0', ground: '#355e5a', x: -1250, y: 1400, radius: 560 },
+  { name: 'Eternal', color: '#d7d0ff', ground: '#4a4567', x: -1550, y: -720, radius: 360 }
 ];
 
-const savedName = localStorage.getItem('blade-player-name');
+const RARITIES = [
+  { name: 'Common', color: '#a7aaa3', hp: 20, bodyDamage: 30, speed: 48, xp: 5, size: 14, spawn: .72, kind: 'Slime' },
+  { name: 'Unusual', color: '#79d45e', hp: 50, bodyDamage: 50, speed: 52, xp: 10, size: 17, spawn: .82, kind: 'Beetle' },
+  { name: 'Rare', color: '#65a9f3', hp: 200, bodyDamage: 100, speed: 55, xp: 18, size: 20, spawn: .92, kind: 'Crawler' },
+  { name: 'Epic', color: '#b57ce8', hp: 1500, bodyDamage: 200, speed: 52, xp: 32, size: 24, spawn: 1.02, kind: 'Golem' },
+  { name: 'Legendary', color: '#f2a64f', hp: 10000, bodyDamage: 1000, speed: 48, xp: 55, size: 56, spawn: 1.12, kind: 'Hornbeast' },
+  { name: 'Mythic', color: '#ec637c', hp: 100000, bodyDamage: 25000, speed: 45, xp: 90, size: 64, spawn: 1.25, kind: 'Dread Stalker' },
+  { name: 'Ultra', color: '#f5df63', hp: 600000, bodyDamage: 40000, speed: 41, xp: 180, size: 96, boss: true, kind: 'Sun Titan', interval: 120, firstSpawn: 25 },
+  { name: 'Super', color: '#ef79c9', hp: 1300000, bodyDamage: 70000, speed: 38, xp: 260, size: 192, boss: true, kind: 'Pink Colossus', interval: 180, firstSpawn: 40 },
+  { name: 'Unique', color: '#54e0d0', hp: 30000000, bodyDamage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Void Guardian', interval: 240, firstSpawn: 55 },
+  // Eternal has the same combat stats and size as Unique, but a longer spawn interval.
+  { name: 'Eternal', color: '#d7d0ff', hp: 30000000, bodyDamage: 150000, speed: 34, xp: 420, size: 288, boss: true, kind: 'Eternal Guardian', interval: 480, firstSpawn: 100 }
+];
+
+const MAP_ROUTES = [
+  { tier: 0, points: [[-1190, 35], [-1130, -180], [-1050, -355], [-970, -490], [-870, -650]] },
+  { tier: 1, points: [[-870, -650], [-650, -685], [-420, -700], [-200, -720]] },
+  { tier: 2, points: [[-200, -720], [30, -725], [270, -710], [500, -690]] },
+  { tier: 3, points: [[500, -690], [760, -660], [990, -565], [1190, -420]] },
+  { tier: 4, points: [[1190, -420], [1330, -205], [1320, 45], [1210, 360]] },
+  { tier: 5, points: [[1210, 360], [1050, 650], [950, 980], [850, 1400]] },
+  { tier: 6, points: [[850, 1400], [550, 1430], [200, 1410], [-150, 1400]] },
+  { tier: 7, points: [[-150, 1400], [-450, 1430], [-850, 1410], [-1250, 1400]] },
+  { tier: 8, points: [[-1250, 1400], [-1470, 1100], [-1480, 600], [-1190, 35]] },
+  { tier: 1, points: [[-870, -650], [-1120, -735], [-1320, -745], [-1550, -720]] },
+  { tier: 9, points: [[-1510, -720], [-1660, -500], [-1650, -245], [-1450, -70], [-1190, 35]] },
+  // Short side passages give the garden a more maze-like silhouette.
+  { tier: 2, points: [[-500, -705], [-560, -500], [-430, -390], [-245, -410]] },
+  { tier: 3, points: [[410, -700], [360, -485], [500, -360], [700, -385]] },
+  { tier: 5, points: [[1215, 220], [1450, 170], [1590, 275], [1580, 470]] },
+  { tier: 6, points: [[880, 1380], [1040, 1650], [850, 1850], [620, 1900]] },
+  { tier: 8, points: [[-1240, 1380], [-1050, 1170], [-900, 1140], [-820, 1290]] }
+];
+
+function readSavedName() {
+  try { return window.localStorage.getItem('blade-player-name') || ''; } catch (_) { return ''; }
+}
+
+function savePlayerName(value) {
+  try { window.localStorage.setItem('blade-player-name', value); } catch (_) { /* Storage can be disabled in private/restricted contexts. */ }
+}
+
+const savedName = readSavedName();
 if (savedName) nameInput.value = savedName;
 updateCounter();
 
@@ -56,9 +103,10 @@ let menuAnimationFrame = 0;
 let lastFrame = 0;
 let lastUiUpdate = 0;
 let menuLastFrame = 0;
+let returningToMenu = false;
 const keys = new Set();
 const pointer = { x: window.innerWidth / 2, y: window.innerHeight / 2, active: false, down: false };
-let menuFlowers = [];
+let menuParticles = [];
 
 function resizeCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -76,34 +124,14 @@ function resizeMenuCanvas() {
   menuCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const w = rect.width || 640;
   const h = rect.height || 610;
-  menuFlowers = Array.from({ length: 22 }, (_, i) => ({
-    x: Math.random() * w,
-    y: Math.random() * h,
-    size: 6 + Math.random() * 10,
-    speedX: (Math.random() - .5) * 13,
-    speedY: (Math.random() - .5) * 10,
+  menuParticles = Array.from({ length: 38 }, () => ({
+    x: Math.random() * w, y: Math.random() * h,
+    size: 1.5 + Math.random() * 4,
+    speedX: (Math.random() - .5) * 12,
+    speedY: (Math.random() - .5) * 9,
     phase: Math.random() * Math.PI * 2,
-    color: ['#7bcf72', '#75aee7', '#b58add', '#e5a55c', '#d96f88'][i % 5]
+    color: ['#7bcf72', '#75aee7', '#b58add', '#e5a55c', '#d96f88'][Math.floor(Math.random() * 5)]
   }));
-}
-
-function drawFlower(context, x, y, size, color, alpha = 1, petals = 6, rotation = 0) {
-  context.save();
-  context.translate(x, y);
-  context.rotate(rotation);
-  context.globalAlpha = alpha;
-  context.fillStyle = color;
-  for (let i = 0; i < petals; i++) {
-    const angle = (Math.PI * 2 * i) / petals;
-    context.beginPath();
-    context.ellipse(Math.cos(angle) * size * .56, Math.sin(angle) * size * .56, size * .39, size * .27, angle, 0, Math.PI * 2);
-    context.fill();
-  }
-  context.fillStyle = '#f3e7ad';
-  context.beginPath();
-  context.arc(0, 0, Math.max(2, size * .25), 0, Math.PI * 2);
-  context.fill();
-  context.restore();
 }
 
 function menuLoop(now) {
@@ -113,16 +141,21 @@ function menuLoop(now) {
   const dt = menuLastFrame ? Math.min((now - menuLastFrame) / 1000, .04) : 0;
   menuLastFrame = now;
   menuCtx.clearRect(0, 0, w, h);
-  for (const flower of menuFlowers) {
-    flower.x += flower.speedX * dt;
-    flower.y += flower.speedY * dt;
-    flower.phase += dt * .9;
-    if (flower.x < -30) flower.x = w + 30;
-    if (flower.x > w + 30) flower.x = -30;
-    if (flower.y < -30) flower.y = h + 30;
-    if (flower.y > h + 30) flower.y = -30;
-    drawFlower(menuCtx, flower.x, flower.y + Math.sin(flower.phase) * 2, flower.size, flower.color, .42, 6, flower.phase * .12);
+  for (const particle of menuParticles) {
+    particle.x += particle.speedX * dt;
+    particle.y += particle.speedY * dt;
+    particle.phase += dt;
+    if (particle.x < -12) particle.x = w + 12;
+    if (particle.x > w + 12) particle.x = -12;
+    if (particle.y < -12) particle.y = h + 12;
+    if (particle.y > h + 12) particle.y = -12;
+    menuCtx.globalAlpha = .3 + (Math.sin(particle.phase) + 1) * .13;
+    menuCtx.fillStyle = particle.color;
+    menuCtx.beginPath();
+    menuCtx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+    menuCtx.fill();
   }
+  menuCtx.globalAlpha = 1;
   menuAnimationFrame = requestAnimationFrame(menuLoop);
 }
 
@@ -141,23 +174,29 @@ window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 startMenuAnimation();
 
+function getZoneIndex(x, y) {
+  let closest = 0;
+  let best = Infinity;
+  for (let i = 0; i < ZONES.length; i++) {
+    const zone = ZONES[i];
+    const distance = Math.hypot(x - zone.x, y - zone.y);
+    if (distance < best) { best = distance; closest = i; }
+  }
+  return closest;
+}
+
 function makeGame(playerName) {
+  const spawn = ZONES[0];
   return {
     player: {
-      x: 0, y: 0, radius: 17, hp: 100, maxHp: 100,
-      level: 1, xp: 0, nextXp: 25, speed: 205, damage: 10,
+      x: spawn.x, y: spawn.y, radius: 19, hp: 200, maxHp: 200,
+      level: 1, xp: 0, nextXp: 25, speed: 220, damage: 10,
       facing: 0, attackCooldown: 0, swing: 0, hitFlash: 0, invulnerable: 0
     },
-    monsters: [],
-    particles: [],
-    damageNumbers: [],
-    name: playerName,
-    elapsed: 0,
-    kills: 0,
-    dead: false,
-    zoneIndex: 0,
-    spawnTimer: .9,
-    specialTimers: { 6: HIGH_TIER_INTERVAL, 7: HIGH_TIER_INTERVAL, 8: HIGH_TIER_INTERVAL },
+    monsters: [], particles: [], damageNumbers: [],
+    name: playerName, elapsed: 0, kills: 0, dead: false,
+    zoneIndex: 0, spawnTimer: .25,
+    specialTimers: Object.fromEntries(RARITIES.slice(6).map((rarity, offset) => [offset + 6, rarity.firstSpawn])),
     lastZone: 0
   };
 }
@@ -170,12 +209,16 @@ function startGame() {
     nameInput.focus();
     return;
   }
-  localStorage.setItem('blade-player-name', playerName);
+  savePlayerName(playerName);
   stopMenuAnimation();
   game = makeGame(playerName);
   keys.clear();
   pointer.down = false;
   pointer.active = false;
+  returningToMenu = false;
+  returnLoading.hidden = true;
+  swordsPanel.hidden = true;
+  swordsToggle.setAttribute('aria-expanded', 'false');
   lastFrame = performance.now();
   menuScreen.hidden = true;
   footer.hidden = true;
@@ -185,8 +228,8 @@ function startGame() {
   resizeCanvas();
   updateHud(true);
   clearChat();
-  addChat(`Welcome, ${playerName}. You are in the Common Garden.`, 'system');
-  addChat('Find monsters, attack them and explore the outer biomes.', 'normal');
+  addChat(`Welcome, ${playerName}. You spawned in the Common Garden.`, 'system');
+  addChat('Explore the garden paths and fight monsters to earn XP.', 'normal');
   cancelAnimationFrame(animationFrame);
   animationFrame = requestAnimationFrame(loop);
 }
@@ -197,22 +240,43 @@ form.addEventListener('submit', (event) => {
 });
 
 function backToMenu() {
+  if (returningToMenu) return;
+  returningToMenu = true;
   cancelAnimationFrame(animationFrame);
-  game = null;
   keys.clear();
   pointer.down = false;
-  gameScreen.hidden = true;
-  menuScreen.hidden = false;
-  footer.hidden = false;
-  document.body.style.overflow = '';
-  nameInput.value = localStorage.getItem('blade-player-name') || nameInput.value;
-  updateCounter();
-  startMenuAnimation();
+  swordsPanel.hidden = true;
+  swordsToggle.setAttribute('aria-expanded', 'false');
+  document.querySelector('#game-over').hidden = true;
+  returnLoading.hidden = false;
+  window.setTimeout(() => {
+    game = null;
+    gameScreen.hidden = true;
+    menuScreen.hidden = false;
+    footer.hidden = false;
+    returnLoading.hidden = true;
+    document.body.style.overflow = '';
+    nameInput.value = readSavedName() || nameInput.value;
+    updateCounter();
+    returningToMenu = false;
+    startMenuAnimation();
+  }, 650);
 }
 
 document.querySelector('#back-button').addEventListener('click', backToMenu);
 document.querySelector('#game-menu-button').addEventListener('click', backToMenu);
 document.querySelector('#retry-button').addEventListener('click', startGame);
+
+function toggleSwords() {
+  if (!game || game.dead) return;
+  swordsPanel.hidden = !swordsPanel.hidden;
+  swordsToggle.setAttribute('aria-expanded', String(!swordsPanel.hidden));
+}
+swordsToggle.addEventListener('click', toggleSwords);
+swordsClose.addEventListener('click', () => {
+  swordsPanel.hidden = true;
+  swordsToggle.setAttribute('aria-expanded', 'false');
+});
 
 function clearChat() {
   document.querySelector('#chat-lines').replaceChildren();
@@ -224,86 +288,71 @@ function addChat(text, type = 'normal') {
   line.textContent = text;
   const box = document.querySelector('#chat-lines');
   box.appendChild(line);
-  while (box.children.length > 5) box.removeChild(box.firstChild);
-}
-
-function getZoneIndex(x, y) {
-  const distance = Math.hypot(x, y);
-  return Math.min(RARITIES.length - 1, Math.floor(distance / RING_WIDTH));
+  while (box.children.length > 6) box.removeChild(box.firstChild);
 }
 
 function makeMonster(tierIndex, x, y, isBoss = false) {
   const rarity = RARITIES[tierIndex];
   if (!rarity || !rarity.hp) return null;
-  const kindNames = ['Sprout', 'Bud', 'Bloom', 'Thorn', 'Guardian', 'Warden', 'Blossom', 'Elder Bloom', 'Orchid', 'Ancient Flower'];
-  const monster = {
-    tierIndex,
-    rarity: rarity.name,
-    name: `${rarity.name} ${kindNames[tierIndex]}`,
-    color: rarity.color,
-    hp: rarity.hp,
-    maxHp: rarity.hp,
-    speed: rarity.speed,
-    damage: rarity.damage,
-    xp: rarity.xp,
-    radius: rarity.size,
-    x, y,
-    homeX: x, homeY: y,
-    wanderX: x, wanderY: y,
-    wanderTimer: .4 + Math.random() * 1.6,
-    attackCooldown: .4 + Math.random() * .6,
-    hitFlash: 0,
-    wobble: Math.random() * Math.PI * 2,
-    aggroRange: 145 + tierIndex * 9,
-    isBoss
+  return {
+    tierIndex, rarity: rarity.name, name: `${rarity.name} ${rarity.kind}`,
+    kind: rarity.kind, color: rarity.color,
+    hp: rarity.hp, maxHp: rarity.hp, speed: rarity.speed,
+    damage: rarity.bodyDamage, xp: rarity.xp, radius: rarity.size,
+    x, y, homeX: x, homeY: y, wanderX: x, wanderY: y,
+    wanderTimer: .3 + Math.random() * 1.5,
+    attackCooldown: .5 + Math.random() * .6,
+    hitFlash: 0, wobble: Math.random() * Math.PI * 2,
+    aggroRange: isBoss ? 260 : 125 + tierIndex * 9,
+    isBoss, vx: 0, vy: 0
   };
-  return monster;
 }
 
-function findLocalSpawn(tierIndex) {
+function findLocalSpawn(tierIndex, isBoss = false) {
+  const zone = ZONES[tierIndex];
   const player = game.player;
-  const inner = tierIndex * RING_WIDTH + 25;
-  const outer = (tierIndex + 1) * RING_WIDTH - 25;
-  const playerAngle = Math.atan2(player.y, player.x);
-  for (let attempt = 0; attempt < 32; attempt++) {
+  const radius = RARITIES[tierIndex].size;
+  const safeRadius = Math.max(0, Math.min(zone.radius - radius - 30, zone.radius * .88 - radius - 20));
+  for (let attempt = 0; attempt < 70; attempt++) {
     const angle = Math.random() * Math.PI * 2;
-    const distance = 155 + Math.random() * 155;
-    const x = player.x + Math.cos(angle) * distance;
-    const y = player.y + Math.sin(angle) * distance;
-    const radialDistance = Math.hypot(x, y);
-    if (radialDistance >= inner && radialDistance <= outer) return { x, y };
+    const distance = isBoss ? Math.random() * Math.min(100, safeRadius) : Math.min(safeRadius, 45 + Math.random() * Math.max(0, safeRadius - 45));
+    const x = zone.x + Math.cos(angle) * distance;
+    const y = zone.y + Math.sin(angle) * distance * .72;
+    if (Math.hypot(x - player.x, y - player.y) < player.radius + radius + (isBoss ? 100 : 75)) continue;
+    const overlaps = game.monsters.some(monster => Math.hypot(x - monster.x, y - monster.y) < radius + monster.radius + 24);
+    if (!overlaps) return { x, y };
   }
-  const radius = Math.max(inner + 20, Math.min(outer - 20, Math.hypot(player.x, player.y)));
-  const angle = playerAngle + (Math.random() > .5 ? 1 : -1) * (Math.PI / 2 + Math.random() * .5);
-  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+  // Keep the monster in its room if the room is crowded.
+  const angle = Math.random() * Math.PI * 2;
+  const distance = Math.min(safeRadius, Math.max(0, radius + 20));
+  return { x: zone.x + Math.cos(angle) * distance, y: zone.y + Math.sin(angle) * distance * .72 };
 }
 
 function addLocalMonster() {
-  if (!game || game.monsters.length >= 34) return;
+  if (!game || game.monsters.length >= 72) return;
   const tierIndex = game.zoneIndex;
   const rarity = RARITIES[tierIndex];
-  if (!rarity || rarity.boss || rarity.disabled) return;
+  if (!rarity || rarity.boss) return;
   const inZone = game.monsters.filter(monster => monster.tierIndex === tierIndex).length;
-  if (inZone >= 9) return;
-  const point = findLocalSpawn(tierIndex);
-  const monster = makeMonster(tierIndex, point.x, point.y);
-  if (monster) game.monsters.push(monster);
+  if (inZone >= 22) return;
+  const amount = Math.random() < .24 ? 2 : 1;
+  for (let i = 0; i < amount; i++) {
+    if (game.monsters.length >= 72 || game.monsters.filter(m => m.tierIndex === tierIndex).length >= 22) break;
+    const point = findLocalSpawn(tierIndex);
+    const monster = makeMonster(tierIndex, point.x, point.y);
+    if (monster) game.monsters.push(monster);
+  }
 }
 
 function spawnBoss(tierIndex) {
   if (!game) return;
   const rarity = RARITIES[tierIndex];
   if (game.monsters.some(monster => monster.tierIndex === tierIndex && monster.isBoss)) return;
-  const midRadius = (tierIndex + .5) * RING_WIDTH;
-  const angle = Math.random() * Math.PI * 2;
-  const point = { x: Math.cos(angle) * midRadius, y: Math.sin(angle) * midRadius };
+  const point = findLocalSpawn(tierIndex, true);
   const boss = makeMonster(tierIndex, point.x, point.y, true);
-  if (boss) {
-    boss.radius *= 1.16;
-    boss.aggroRange = 210;
-    game.monsters.push(boss);
-    addChat(`A ${rarity.name.toUpperCase()} monster has spawned in the ${rarity.name} Zone!`, 'boss');
-  }
+  if (!boss) return;
+  game.monsters.push(boss);
+  addChat(`${rarity.name.toUpperCase()} ${rarity.kind.toUpperCase()} HAS SPAWNED!`, 'boss');
 }
 
 function screenToWorld(x, y) {
@@ -311,14 +360,14 @@ function screenToWorld(x, y) {
 }
 
 function addDamageNumber(x, y, amount, color = '#ffe79a', critical = false) {
-  game.damageNumbers.push({ x, y, text: `-${numberFormat.format(Math.round(amount))}`, color, life: .85, maxLife: .85, rise: critical ? 54 : 42, critical });
+  game.damageNumbers.push({ x, y, text: `-${numberFormat.format(Math.round(amount))}`, color, life: .9, maxLife: .9, rise: critical ? 62 : 46, critical });
 }
 
 function attack() {
   if (!game || game.dead || game.player.attackCooldown > 0) return;
   const player = game.player;
   player.attackCooldown = .34;
-  player.swing = .2;
+  player.swing = .22;
   if (pointer.active) {
     const target = screenToWorld(pointer.x, pointer.y);
     player.facing = Math.atan2(target.y - player.y, target.x - player.x);
@@ -332,7 +381,7 @@ function attack() {
     if (distance > 88 + monster.radius) continue;
     const angle = Math.atan2(dy, dx);
     const diff = Math.atan2(Math.sin(angle - player.facing), Math.cos(angle - player.facing));
-    if (Math.abs(diff) < 1.12 && distance < bestDistance) {
+    if (Math.abs(diff) < 1.18 && distance < bestDistance) {
       targetMonster = monster;
       bestDistance = distance;
     }
@@ -340,9 +389,12 @@ function attack() {
   if (targetMonster) {
     const damage = player.damage;
     targetMonster.hp = Math.max(0, targetMonster.hp - damage);
-    targetMonster.hitFlash = .16;
+    targetMonster.hitFlash = .18;
+    const push = Math.min(30, 10 + player.damage * .25);
+    targetMonster.x += Math.cos(player.facing) * push;
+    targetMonster.y += Math.sin(player.facing) * push;
     addDamageNumber(targetMonster.x, targetMonster.y - targetMonster.radius - 8, damage, '#ffe79a', targetMonster.isBoss);
-    burst(targetMonster.x, targetMonster.y, targetMonster.color, 7);
+    burst(targetMonster.x, targetMonster.y, targetMonster.color, 9);
   } else {
     const endX = player.x + Math.cos(player.facing) * 66;
     const endY = player.y + Math.sin(player.facing) * 66;
@@ -353,8 +405,8 @@ function attack() {
 function burst(x, y, color, amount) {
   for (let i = 0; i < amount; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const speed = 35 + Math.random() * 135;
-    game.particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .25 + Math.random() * .27, maxLife: .52, color, size: 2 + Math.random() * 3 });
+    const speed = 35 + Math.random() * 145;
+    game.particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .25 + Math.random() * .3, maxLife: .55, color, size: 2 + Math.random() * 3.5 });
   }
 }
 
@@ -369,23 +421,88 @@ function gainXp(amount) {
     player.hp = Math.min(player.maxHp, player.hp + 20);
     player.damage += 2;
     burst(player.x, player.y, '#b9ec97', 18);
-    addChat(`Level up! You are now level ${player.level}.`, 'system');
+    addChat(`LEVEL UP! YOU ARE NOW LEVEL ${player.level}.`, 'system');
   }
 }
 
 function chooseWanderPoint(monster) {
-  const tierIndex = monster.tierIndex;
-  const inner = tierIndex * RING_WIDTH + 10;
-  const outer = (tierIndex + 1) * RING_WIDTH - 10;
-  for (let i = 0; i < 12; i++) {
+  const zone = ZONES[monster.tierIndex];
+  const maxDistance = Math.max(0, Math.min(125, zone.radius * .72 - monster.radius - 18));
+  for (let i = 0; i < 14; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const distance = 55 + Math.random() * 100;
+    const distance = 25 + Math.random() * maxDistance;
     const x = monster.homeX + Math.cos(angle) * distance;
-    const y = monster.homeY + Math.sin(angle) * distance;
-    const radial = Math.hypot(x, y);
-    if (radial >= inner && radial <= outer) return { x, y };
+    const y = monster.homeY + Math.sin(angle) * distance * .72;
+    if (isWalkable(x, y, monster.radius)) return { x, y };
   }
   return { x: monster.homeX, y: monster.homeY };
+}
+
+function keepInsideWorld(entity) {
+  entity.x = Math.max(WORLD.left + entity.radius, Math.min(WORLD.right - entity.radius, entity.x));
+  entity.y = Math.max(WORLD.top + entity.radius, Math.min(WORLD.bottom - entity.radius, entity.y));
+}
+
+function pointToSegmentDistance(x, y, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lengthSquared = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / lengthSquared));
+  return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+}
+
+function isWalkable(x, y, radius = 0) {
+  if (x < WORLD.left + radius || x > WORLD.right - radius || y < WORLD.top + radius || y > WORLD.bottom - radius) return false;
+  for (const zone of ZONES) {
+    const rx = zone.radius * 1.08 - radius - 5;
+    const ry = zone.radius * .88 - radius - 5;
+    if (rx <= 0 || ry <= 0) continue;
+    const dx = (x - zone.x) / rx;
+    const dy = (y - zone.y) / ry;
+    if (dx * dx + dy * dy <= 1) return true;
+  }
+  const clearance = MAP_PATH_HALF_WIDTH - radius - 6;
+  if (clearance <= 0) return false;
+  for (const route of MAP_ROUTES) {
+    for (let i = 1; i < route.points.length; i++) {
+      const [x1, y1] = route.points[i - 1];
+      const [x2, y2] = route.points[i];
+      if (pointToSegmentDistance(x, y, x1, y1, x2, y2) <= clearance) return true;
+    }
+  }
+  return false;
+}
+
+function separateMonsters() {
+  const monsters = game.monsters;
+  for (let i = 0; i < monsters.length; i++) {
+    const a = monsters[i];
+    for (let j = i + 1; j < monsters.length; j++) {
+      const b = monsters[j];
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      let distance = Math.hypot(dx, dy);
+      const minDistance = a.radius + b.radius + 8;
+      if (distance >= minDistance) continue;
+      if (distance < .001) {
+        const angle = Math.random() * Math.PI * 2;
+        dx = Math.cos(angle); dy = Math.sin(angle); distance = 1;
+      }
+      const overlap = minDistance - distance;
+      const nx = dx / distance;
+      const ny = dy / distance;
+      const aWeight = b.isBoss ? .68 : .5;
+      const bWeight = a.isBoss ? .68 : .5;
+      a.x -= nx * overlap * aWeight;
+      a.y -= ny * overlap * aWeight;
+      b.x += nx * overlap * bWeight;
+      b.y += ny * overlap * bWeight;
+      keepInsideWorld(a);
+      keepInsideWorld(b);
+      if (!isWalkable(a.x, a.y, a.radius)) { a.x = a.homeX; a.y = a.homeY; }
+      if (!isWalkable(b.x, b.y, b.radius)) { b.x = b.homeX; b.y = b.homeY; }
+    }
+  }
 }
 
 function update(dt) {
@@ -404,14 +521,18 @@ function update(dt) {
   if (keys.has('a') || keys.has('arrowleft')) mx -= 1;
   if (keys.has('d') || keys.has('arrowright')) mx += 1;
   const magnitude = Math.hypot(mx, my) || 1;
-  player.x += (mx / magnitude) * player.speed * dt;
-  player.y += (my / magnitude) * player.speed * dt;
-  const radial = Math.hypot(player.x, player.y);
-  if (radial > WORLD_RADIUS - player.radius) {
-    const factor = (WORLD_RADIUS - player.radius) / radial;
-    player.x *= factor;
-    player.y *= factor;
+  const moveX = (mx / magnitude) * player.speed * dt;
+  const moveY = (my / magnitude) * player.speed * dt;
+  const nextX = player.x + moveX;
+  const nextY = player.y + moveY;
+  if (isWalkable(nextX, nextY, player.radius)) {
+    player.x = nextX;
+    player.y = nextY;
+  } else {
+    if (isWalkable(nextX, player.y, player.radius)) player.x = nextX;
+    if (isWalkable(player.x, nextY, player.radius)) player.y = nextY;
   }
+  keepInsideWorld(player);
 
   if (pointer.active) {
     const target = screenToWorld(pointer.x, pointer.y);
@@ -422,11 +543,11 @@ function update(dt) {
   const nextZone = getZoneIndex(player.x, player.y);
   if (nextZone !== game.lastZone) {
     game.lastZone = nextZone;
-    addChat(`You entered the ${RARITIES[nextZone].name} Zone.`, 'system');
+    addChat(`YOU ENTERED THE ${ZONES[nextZone].name.toUpperCase()} AREA.`, 'system');
   }
   game.zoneIndex = nextZone;
 
-  // Regular creatures spawn in the biome the player is exploring.
+  // Common through Mythic monsters spawn much more frequently than before.
   if (game.zoneIndex <= 5) {
     game.spawnTimer -= dt;
     if (game.spawnTimer <= 0) {
@@ -435,12 +556,12 @@ function update(dt) {
     }
   }
 
-  // Ultra, Super and Unique each receive one spawn opportunity every five minutes.
-  for (const tierIndex of [6, 7, 8]) {
+  // Bosses are announced globally; Eternal is deliberately the rarest.
+  for (let tierIndex = 6; tierIndex <= 9; tierIndex++) {
     game.specialTimers[tierIndex] -= dt;
     if (game.specialTimers[tierIndex] <= 0) {
       spawnBoss(tierIndex);
-      game.specialTimers[tierIndex] = HIGH_TIER_INTERVAL;
+      game.specialTimers[tierIndex] = RARITIES[tierIndex].interval;
     }
   }
 
@@ -448,7 +569,7 @@ function update(dt) {
     const dx = player.x - monster.x;
     const dy = player.y - monster.y;
     const distance = Math.hypot(dx, dy) || .001;
-    monster.wobble += dt * 2.8;
+    monster.wobble += dt * 2.2;
     monster.hitFlash = Math.max(0, monster.hitFlash - dt);
     monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
     monster.wanderTimer -= dt;
@@ -459,11 +580,11 @@ function update(dt) {
       moveX = dx / distance;
       moveY = dy / distance;
     } else {
-      if (monster.wanderTimer <= 0 || Math.hypot(monster.wanderX - monster.x, monster.wanderY - monster.y) < 12) {
+      if (monster.wanderTimer <= 0 || Math.hypot(monster.wanderX - monster.x, monster.wanderY - monster.y) < 18) {
         const target = chooseWanderPoint(monster);
         monster.wanderX = target.x;
         monster.wanderY = target.y;
-        monster.wanderTimer = 1.8 + Math.random() * 2.7;
+        monster.wanderTimer = 1.6 + Math.random() * 2.4;
       }
       const wanderDx = monster.wanderX - monster.x;
       const wanderDy = monster.wanderY - monster.y;
@@ -472,27 +593,37 @@ function update(dt) {
       moveY = wanderDy / wanderDistance;
     }
 
-    if (distance > player.radius + monster.radius + 7) {
-      const speedFactor = distance < monster.aggroRange ? 1 : .34;
-      monster.x += moveX * monster.speed * speedFactor * dt;
-      monster.y += moveY * monster.speed * speedFactor * dt;
+    if (distance > player.radius + monster.radius + 4) {
+      const speedFactor = distance < monster.aggroRange ? 1 : .3;
+      const nextMonsterX = monster.x + moveX * monster.speed * speedFactor * dt;
+      const nextMonsterY = monster.y + moveY * monster.speed * speedFactor * dt;
+      if (isWalkable(nextMonsterX, nextMonsterY, monster.radius)) {
+        monster.x = nextMonsterX;
+        monster.y = nextMonsterY;
+      } else {
+        monster.wanderTimer = Math.min(monster.wanderTimer, .25);
+      }
     } else if (monster.attackCooldown <= 0 && player.invulnerable <= 0) {
       player.hp -= monster.damage;
-      player.hitFlash = .2;
-      player.invulnerable = .48;
-      monster.attackCooldown = .9;
-      addDamageNumber(player.x, player.y - 25, monster.damage, '#ff9ba3');
-      burst(player.x, player.y, '#f4a1a3', 7);
+      player.hitFlash = .22;
+      player.invulnerable = .62;
+      monster.attackCooldown = .95;
+      addDamageNumber(player.x, player.y - 26, monster.damage, '#ff9ba3', monster.isBoss);
+      burst(player.x, player.y, '#f4a1a3', 8);
     }
+    keepInsideWorld(monster);
   }
+
+  // Circle-body collision keeps monsters from stacking or walking through each other.
+  separateMonsters();
 
   const surviving = [];
   for (const monster of game.monsters) {
     if (monster.hp <= 0) {
       game.kills += 1;
       gainXp(monster.xp);
-      burst(monster.x, monster.y, monster.color, 15);
-      addChat(`${monster.rarity} monster defeated!`, 'normal');
+      burst(monster.x, monster.y, monster.color, 18);
+      addChat(`${monster.rarity.toUpperCase()} ${monster.kind.toUpperCase()} DEFEATED!`, 'normal');
     } else {
       surviving.push(monster);
     }
@@ -507,7 +638,6 @@ function update(dt) {
     particle.life -= dt;
   }
   game.particles = game.particles.filter(particle => particle.life > 0);
-
   for (const damage of game.damageNumbers) {
     damage.life -= dt;
     damage.y -= damage.rise * dt;
@@ -522,16 +652,31 @@ function update(dt) {
   }
 }
 
-function biomeForDistance(distance) {
-  return Math.min(9, Math.floor(distance / RING_WIDTH));
+function roundedRect(context, x, y, width, height, radius) {
+  context.beginPath();
+  context.roundRect(x, y, width, height, radius);
 }
 
-function fillRing(centerX, centerY, inner, outer, color) {
-  ctx.beginPath();
-  ctx.arc(centerX, centerY, outer, 0, Math.PI * 2);
-  if (inner > 0) ctx.arc(centerX, centerY, inner, 0, Math.PI * 2, true);
-  ctx.fillStyle = color;
-  ctx.fill('evenodd');
+function drawWorldGrass(cameraX, cameraY, width, height) {
+  const spacing = 86;
+  const startX = Math.floor((cameraX - width / 2) / spacing) - 1;
+  const endX = Math.ceil((cameraX + width / 2) / spacing) + 1;
+  const startY = Math.floor((cameraY - height / 2) / spacing) - 1;
+  const endY = Math.ceil((cameraY + height / 2) / spacing) + 1;
+  for (let ix = startX; ix <= endX; ix++) {
+    for (let iy = startY; iy <= endY; iy++) {
+      const random = seededRandom(ix, iy);
+      const worldX = ix * spacing + random * 46;
+      const worldY = iy * spacing + seededRandom(iy, ix) * 46;
+      if (worldX < WORLD.left || worldX > WORLD.right || worldY < WORLD.top || worldY > WORLD.bottom) continue;
+      const sx = width / 2 + worldX - cameraX;
+      const sy = height / 2 + worldY - cameraY;
+      ctx.fillStyle = random > .5 ? 'rgba(205,232,173,.16)' : 'rgba(8,24,13,.22)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 1.4 + random * 1.8, 3 + random * 2, random * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 function seededRandom(ix, iy) {
@@ -540,238 +685,297 @@ function seededRandom(ix, iy) {
   return ((value ^ (value >>> 16)) >>> 0) / 4294967295;
 }
 
-function drawGardenDecor(cameraX, cameraY, width, height) {
-  const spacing = 142;
-  const startX = Math.floor((cameraX - width / 2) / spacing) - 1;
-  const endX = Math.ceil((cameraX + width / 2) / spacing) + 1;
-  const startY = Math.floor((cameraY - height / 2) / spacing) - 1;
-  const endY = Math.ceil((cameraY + height / 2) / spacing) + 1;
-  for (let ix = startX; ix <= endX; ix++) {
-    for (let iy = startY; iy <= endY; iy++) {
-      const random = seededRandom(ix, iy);
-      const worldX = ix * spacing + random * 88;
-      const worldY = iy * spacing + seededRandom(iy, ix) * 88;
-      const distance = Math.hypot(worldX, worldY);
-      if (distance > WORLD_RADIUS - 10) continue;
-      const zone = biomeForDistance(distance);
-      const rarityColor = RARITIES[zone].color;
-      const sx = width / 2 + worldX - cameraX;
-      const sy = height / 2 + worldY - cameraY;
-      if (random > .28) {
-        const size = 3 + seededRandom(ix + 3, iy + 8) * 4.5;
-        drawFlower(ctx, sx, sy, size, rarityColor, .14 + random * .08, 5, random * Math.PI);
-      } else {
-        ctx.strokeStyle = 'rgba(207,231,184,.17)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(sx - 3, sy + 4);
-        ctx.quadraticCurveTo(sx + 2, sy - 4, sx + 5, sy - 7);
-        ctx.stroke();
-      }
-    }
+function worldToScreen(x, y, cameraX, cameraY) {
+  return { x: window.innerWidth / 2 + x - cameraX, y: window.innerHeight / 2 + y - cameraY };
+}
+
+function drawMapRoute(route, cameraX, cameraY) {
+  const pts = route.points.map(([x, y]) => worldToScreen(x, y, cameraX, cameraY));
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  pts.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+  ctx.strokeStyle = '#17261c';
+  ctx.lineWidth = 156;
+  ctx.stroke();
+  ctx.strokeStyle = '#294532';
+  ctx.lineWidth = 132;
+  ctx.stroke();
+  ctx.globalAlpha = .24;
+  ctx.strokeStyle = ZONES[route.tier].color;
+  ctx.lineWidth = 110;
+  ctx.stroke();
+  ctx.globalAlpha = .22;
+  ctx.strokeStyle = '#e6f4d7';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([7, 18]);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawZoneChamber(zone, index, cameraX, cameraY) {
+  const point = worldToScreen(zone.x, zone.y, cameraX, cameraY);
+  const visible = point.x > -zone.radius - 100 && point.x < window.innerWidth + zone.radius + 100 && point.y > -zone.radius - 100 && point.y < window.innerHeight + zone.radius + 100;
+  if (!visible) return;
+  ctx.save();
+  ctx.translate(point.x, point.y);
+  ctx.fillStyle = zone.ground;
+  ctx.globalAlpha = .94;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, index * .18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#17261c';
+  ctx.lineWidth = 17;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, zone.radius * 1.08, zone.radius * .88, index * .18, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = zone.color;
+  ctx.globalAlpha = .43;
+  ctx.lineWidth = 4;
+  ctx.setLineDash([8, 12]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = .16;
+  ctx.fillStyle = '#f1ffe7';
+  for (let i = 0; i < 14; i++) {
+    const angle = (Math.PI * 2 * i) / 14 + index * .4;
+    const r = zone.radius * (.42 + (i % 3) * .1);
+    ctx.beginPath();
+    ctx.arc(Math.cos(angle) * r, Math.sin(angle) * r * .78, 2.5 + (i % 2), 0, Math.PI * 2);
+    ctx.fill();
   }
+  ctx.globalAlpha = .88;
+  ctx.textAlign = 'center';
+  ctx.font = '900 14px Inter, sans-serif';
+  ctx.fillStyle = '#f1f8ed';
+  ctx.shadowColor = '#101a12';
+  ctx.shadowBlur = 6;
+  ctx.fillText(zone.name.toUpperCase(), 0, -zone.radius * .53);
+  ctx.font = '800 8px Inter, sans-serif';
+  ctx.fillStyle = zone.color;
+  ctx.fillText(index === 0 ? 'SPAWN AREA' : 'GARDEN AREA', 0, -zone.radius * .53 + 14);
+  ctx.restore();
 }
 
 function drawGarden(cameraX, cameraY) {
   const width = window.innerWidth;
   const height = window.innerHeight;
-  const cx = width / 2 - cameraX;
-  const cy = height / 2 - cameraY;
-  ctx.fillStyle = '#213b29';
+  ctx.fillStyle = '#101a14';
   ctx.fillRect(0, 0, width, height);
 
-  // Concentric garden biomes, each with its own rarity color.
-  for (let i = 9; i >= 1; i--) {
-    fillRing(cx, cy, i * RING_WIDTH, (i + 1) * RING_WIDTH, RARITIES[i].zone);
-  }
-  ctx.beginPath();
-  ctx.arc(cx, cy, RING_WIDTH, 0, Math.PI * 2);
-  ctx.fillStyle = RARITIES[0].zone;
-  ctx.fill();
+  const topLeft = worldToScreen(WORLD.left, WORLD.top, cameraX, cameraY);
+  ctx.save();
+  ctx.fillStyle = '#1d3425';
+  ctx.fillRect(topLeft.x, topLeft.y, WORLD_WIDTH, WORLD_HEIGHT);
+  ctx.strokeStyle = '#0b140e';
+  ctx.lineWidth = 28;
+  ctx.strokeRect(topLeft.x, topLeft.y, WORLD_WIDTH, WORLD_HEIGHT);
+  ctx.strokeStyle = 'rgba(204,233,183,.12)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(topLeft.x + 14, topLeft.y + 14, WORLD_WIDTH - 28, WORLD_HEIGHT - 28);
+  ctx.restore();
 
-  drawGardenDecor(cameraX, cameraY, width, height);
-
-  // Fine dotted garden grid.
-  const spacing = 64;
-  const offsetX = ((width / 2 - cameraX) % spacing + spacing) % spacing;
-  const offsetY = ((height / 2 - cameraY) % spacing + spacing) % spacing;
-  ctx.fillStyle = 'rgba(225,242,214,.12)';
-  for (let x = offsetX; x < width; x += spacing) {
-    for (let y = offsetY; y < height; y += spacing) {
-      ctx.fillRect(x, y, 1.2, 1.2);
-    }
-  }
-
-  // Biome borders.
-  for (let i = 1; i <= 10; i++) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, i * RING_WIDTH, 0, Math.PI * 2);
-    ctx.strokeStyle = i === 10 ? 'rgba(232,242,212,.32)' : 'rgba(231,241,219,.19)';
-    ctx.lineWidth = i % 2 === 0 ? 2 : 1.3;
-    ctx.setLineDash(i % 2 === 0 ? [6, 9] : [3, 8]);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-
-  // Show the name of a biome when its label falls inside the visible screen.
-  for (let i = 0; i < 10; i++) {
-    const radius = (i + .5) * RING_WIDTH;
-    const labelX = cx + radius;
-    const labelY = cy;
-    if (labelX > -100 && labelX < width + 100 && labelY > 100 && labelY < height - 70) {
-      ctx.save();
-      ctx.globalAlpha = .58;
-      ctx.fillStyle = '#f1f8e9';
-      ctx.font = '800 11px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(RARITIES[i].name.toUpperCase() + ' ZONE', labelX, labelY);
-      ctx.restore();
-    }
-  }
+  drawWorldGrass(cameraX, cameraY, width, height);
+  // Draw the paths first, then the biome chambers above them so the spawn rooms stay clear.
+  for (const route of MAP_ROUTES) drawMapRoute(route, cameraX, cameraY);
+  for (let i = 0; i < ZONES.length; i++) drawZoneChamber(ZONES[i], i, cameraX, cameraY);
 }
 
 function drawMonster(monster, cameraX, cameraY) {
-  const x = window.innerWidth / 2 + monster.x - cameraX;
-  const y = window.innerHeight / 2 + monster.y - cameraY + Math.sin(monster.wobble) * 2;
+  const point = worldToScreen(monster.x, monster.y, cameraX, cameraY);
+  const x = point.x;
+  const y = point.y + Math.sin(monster.wobble) * Math.min(3, monster.radius * .035);
   const size = monster.radius;
-  const petalCount = 6 + Math.min(4, Math.floor(monster.tierIndex / 2));
   const flash = monster.hitFlash > 0;
   const color = flash ? '#ffffff' : monster.color;
+  const sides = 7 + Math.min(5, Math.floor(monster.tierIndex / 2));
+  const spikes = 4 + monster.tierIndex;
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(monster.wobble * .06);
-  ctx.shadowColor = monster.color;
-  ctx.shadowBlur = monster.isBoss ? 22 : 11;
-  for (let i = 0; i < petalCount; i++) {
-    const angle = (Math.PI * 2 * i) / petalCount;
-    const px = Math.cos(angle) * size * .66;
-    const py = Math.sin(angle) * size * .66;
-    ctx.fillStyle = color;
+  ctx.rotate(monster.wobble * .035);
+  ctx.shadowColor = flash ? '#ffffff' : monster.color;
+  ctx.shadowBlur = monster.isBoss ? Math.min(38, 18 + size * .06) : 12;
+
+  // Armoured, non-flower monster silhouette.
+  ctx.fillStyle = flash ? '#fff' : shadeColor(monster.color, -42);
+  ctx.beginPath();
+  for (let i = 0; i < sides * 2; i++) {
+    const angle = (Math.PI * 2 * i) / (sides * 2);
+    const r = size * (i % 2 === 0 ? 1.02 : .86);
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  const gradient = ctx.createRadialGradient(-size * .28, -size * .35, size * .08, 0, 0, size * 1.1);
+  gradient.addColorStop(0, flash ? '#ffffff' : shadeColor(monster.color, 45));
+  gradient.addColorStop(.55, color);
+  gradient.addColorStop(1, flash ? '#e8e8e8' : shadeColor(monster.color, -28));
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(0, 0, size * .79, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Armour ridges/spikes grow with rarity.
+  ctx.fillStyle = flash ? '#fff' : shadeColor(monster.color, -30);
+  for (let i = 0; i < spikes; i++) {
+    const angle = (Math.PI * 2 * i) / spikes + .15;
+    const inner = size * .67;
+    const outer = size * (monster.tierIndex >= 6 ? 1.14 : .98);
     ctx.beginPath();
-    ctx.ellipse(px, py, size * .47, size * .31, angle, 0, Math.PI * 2);
+    ctx.moveTo(Math.cos(angle - .19) * inner, Math.sin(angle - .19) * inner);
+    ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+    ctx.lineTo(Math.cos(angle + .19) * inner, Math.sin(angle + .19) * inner);
+    ctx.closePath();
     ctx.fill();
   }
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = flash ? '#fff' : '#f0e7c7';
-  ctx.beginPath();
-  ctx.arc(0, 0, size * .43, 0, Math.PI * 2);
+
+  // Face plate and eyes.
+  ctx.fillStyle = flash ? '#f4f4f4' : 'rgba(12,20,24,.72)';
+  roundedRect(ctx, -size * .43, -size * .17, size * .86, size * .48, Math.max(4, size * .12));
   ctx.fill();
-  ctx.fillStyle = '#24352b';
+  const eyeSize = Math.max(2, size * .105);
+  ctx.fillStyle = flash ? '#777' : '#f4fbef';
   ctx.beginPath();
-  ctx.arc(-size * .13, -size * .04, Math.max(1.7, size * .07), 0, Math.PI * 2);
-  ctx.arc(size * .13, -size * .04, Math.max(1.7, size * .07), 0, Math.PI * 2);
+  ctx.arc(-size * .17, size * .02, eyeSize, 0, Math.PI * 2);
+  ctx.arc(size * .17, size * .02, eyeSize, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = '#17211b';
+  ctx.beginPath();
+  ctx.arc(-size * .15, size * .02, eyeSize * .42, 0, Math.PI * 2);
+  ctx.arc(size * .19, size * .02, eyeSize * .42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = flash ? '#777' : 'rgba(10,18,18,.8)';
+  ctx.lineWidth = Math.max(1.5, size * .035);
+  ctx.beginPath();
+  ctx.moveTo(-size * .13, size * .25);
+  ctx.lineTo(size * .13, size * .25);
+  ctx.stroke();
   ctx.restore();
 
   ctx.save();
   ctx.textAlign = 'center';
-  ctx.font = `800 ${Math.max(8, Math.min(11, size * .27))}px Inter, sans-serif`;
+  ctx.font = `900 ${Math.max(9, Math.min(16, size * .17))}px Inter, sans-serif`;
   ctx.fillStyle = flash ? '#fff' : monster.color;
-  ctx.shadowColor = '#0b160e';
-  ctx.shadowBlur = 4;
+  ctx.shadowColor = '#09120c';
+  ctx.shadowBlur = 5;
   ctx.fillText(monster.rarity.toUpperCase(), x, y - size - 14);
-  const barWidth = Math.max(42, Math.min(126, size * 2.8));
+  const barWidth = Math.max(46, Math.min(190, size * 2.45));
   const barY = y + size + 8;
-  ctx.fillStyle = 'rgba(0,0,0,.54)';
-  roundedRect(ctx, x - barWidth / 2, barY, barWidth, 5, 3);
+  ctx.fillStyle = 'rgba(0,0,0,.68)';
+  roundedRect(ctx, x - barWidth / 2, barY, barWidth, 7, 4);
   ctx.fill();
   ctx.fillStyle = monster.color;
-  roundedRect(ctx, x - barWidth / 2, barY, barWidth * Math.max(0, monster.hp / monster.maxHp), 5, 3);
+  roundedRect(ctx, x - barWidth / 2, barY, barWidth * Math.max(0, monster.hp / monster.maxHp), 7, 4);
   ctx.fill();
-  ctx.font = '700 8px Inter, sans-serif';
-  ctx.fillStyle = '#edf4e7';
-  ctx.fillText(`${numberFormat.format(Math.ceil(monster.hp))} / ${numberFormat.format(monster.maxHp)} HP`, x, barY + 15);
+  ctx.font = `800 ${Math.max(8, Math.min(11, size * .085))}px Inter, sans-serif`;
+  ctx.fillStyle = '#f2f5ed';
+  ctx.fillText(`${numberFormat.format(Math.ceil(monster.hp))} / ${numberFormat.format(monster.maxHp)} HP`, x, barY + 17);
   ctx.restore();
 }
 
-function roundedRect(context, x, y, width, height, radius) {
-  context.beginPath();
-  context.roundRect(x, y, width, height, radius);
+function shadeColor(hex, amount) {
+  const value = hex.replace('#', '');
+  const num = parseInt(value, 16);
+  const r = Math.max(0, Math.min(255, (num >> 16) + amount));
+  const g = Math.max(0, Math.min(255, ((num >> 8) & 255) + amount));
+  const b = Math.max(0, Math.min(255, (num & 255) + amount));
+  return `rgb(${r},${g},${b})`;
 }
 
 function drawPlayer(cameraX, cameraY) {
   const player = game.player;
-  const x = window.innerWidth / 2 + player.x - cameraX;
-  const y = window.innerHeight / 2 + player.y - cameraY;
+  const point = worldToScreen(player.x, player.y, cameraX, cameraY);
+  const x = point.x;
+  const y = point.y;
   const hit = player.hitFlash > 0;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(player.facing);
   if (player.swing > 0) {
-    ctx.strokeStyle = `rgba(247,255,235,${Math.min(1, player.swing / .2)})`;
+    ctx.strokeStyle = `rgba(247,255,235,${Math.min(1, player.swing / .22)})`;
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(0, 0, 58, -.94, .94);
     ctx.stroke();
   }
-  ctx.shadowColor = hit ? '#ffffff' : '#9ee9d2';
-  ctx.shadowBlur = hit ? 25 : 17;
-  const playerColor = hit ? '#ffffff' : '#83d9cc';
-  for (let i = 0; i < 7; i++) {
-    const angle = (Math.PI * 2 * i) / 7;
-    ctx.fillStyle = playerColor;
-    ctx.beginPath();
-    ctx.ellipse(Math.cos(angle) * 10, Math.sin(angle) * 10, 9, 6, angle, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.shadowColor = hit ? '#fff' : '#9ee9d2';
+  ctx.shadowBlur = hit ? 28 : 18;
+  const body = hit ? '#ffffff' : '#65c9bd';
+  const gradient = ctx.createRadialGradient(-7, -9, 2, 0, 0, 25);
+  gradient.addColorStop(0, hit ? '#fff' : '#e4fff1');
+  gradient.addColorStop(.35, body);
+  gradient.addColorStop(1, hit ? '#e9e9e9' : '#287b81');
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+  ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.fillStyle = hit ? '#fff' : '#b8f0dc';
+  ctx.strokeStyle = hit ? '#fff' : '#d6fff0';
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.arc(0, 0, 9, 0, Math.PI * 2);
+  ctx.arc(0, 0, player.radius - 3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = hit ? '#fff' : '#183b43';
+  roundedRect(ctx, -10, -5, 20, 11, 5);
   ctx.fill();
-  ctx.fillStyle = '#203b38';
+  ctx.fillStyle = hit ? '#aaa' : '#f2fff1';
   ctx.beginPath();
-  ctx.arc(2, -3, 1.5, 0, Math.PI * 2);
-  ctx.arc(2, 3, 1.5, 0, Math.PI * 2);
+  ctx.arc(-4, 0, 2, 0, Math.PI * 2);
+  ctx.arc(4, 0, 2, 0, Math.PI * 2);
   ctx.fill();
-  // Wooden sword.
-  ctx.strokeStyle = '#d8b67b';
+
+  // Starter wooden sword.
+  ctx.strokeStyle = '#b98a52';
   ctx.lineWidth = 6;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(9, 0);
-  ctx.lineTo(57, 0);
+  ctx.moveTo(13, 0);
+  ctx.lineTo(59, 0);
   ctx.stroke();
-  ctx.strokeStyle = '#f0dfb6';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#e8d9b1';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(47, -6);
-  ctx.lineTo(47, 6);
+  ctx.moveTo(48, -7);
+  ctx.lineTo(48, 7);
   ctx.stroke();
   ctx.restore();
 
   ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,.58)';
-  ctx.font = '700 10px Inter, sans-serif';
+  ctx.fillStyle = 'rgba(0,0,0,.7)';
+  ctx.font = '800 11px Inter, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(game.name, x, y - 34);
+  ctx.fillText(game.name, x, y - 30);
   ctx.restore();
 }
 
 function drawParticlesAndNumbers(cameraX, cameraY) {
   for (const particle of game.particles) {
-    const x = window.innerWidth / 2 + particle.x - cameraX;
-    const y = window.innerHeight / 2 + particle.y - cameraY;
+    const point = worldToScreen(particle.x, particle.y, cameraX, cameraY);
     ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
     ctx.fillStyle = particle.color;
     ctx.beginPath();
-    ctx.arc(x, y, particle.size, 0, Math.PI * 2);
+    ctx.arc(point.x, point.y, particle.size, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
   for (const damage of game.damageNumbers) {
-    const x = window.innerWidth / 2 + damage.x - cameraX;
-    const y = window.innerHeight / 2 + damage.y - cameraY;
+    const point = worldToScreen(damage.x, damage.y, cameraX, cameraY);
     ctx.save();
     ctx.globalAlpha = Math.max(0, damage.life / damage.maxLife);
     ctx.fillStyle = damage.color;
-    ctx.font = `${damage.critical ? '900 16px' : '800 13px'} Inter, sans-serif`;
+    ctx.font = `${damage.critical ? '900 17px' : '800 14px'} Inter, sans-serif`;
     ctx.textAlign = 'center';
     ctx.shadowColor = '#101a10';
-    ctx.shadowBlur = 4;
-    ctx.fillText(damage.text, x, y);
+    ctx.shadowBlur = 5;
+    ctx.fillText(damage.text, point.x, point.y);
     ctx.restore();
   }
 }
@@ -779,48 +983,54 @@ function drawParticlesAndNumbers(cameraX, cameraY) {
 function drawMinimap() {
   const width = minimap.width;
   const height = minimap.height;
-  const cx = width / 2;
-  const cy = height / 2;
-  const radius = 72;
   miniCtx.clearRect(0, 0, width, height);
   miniCtx.fillStyle = 'rgba(10,22,13,.96)';
   miniCtx.fillRect(0, 0, width, height);
-  for (let i = 9; i >= 1; i--) {
+  const pad = 9;
+  const mapW = width - pad * 2;
+  const mapH = height - pad * 2;
+  const mapX = (x) => pad + ((x - WORLD.left) / WORLD_WIDTH) * mapW;
+  const mapY = (y) => pad + ((y - WORLD.top) / WORLD_HEIGHT) * mapH;
+  miniCtx.fillStyle = '#203a29';
+  miniCtx.fillRect(pad, pad, mapW, mapH);
+  miniCtx.lineCap = 'round';
+  miniCtx.lineJoin = 'round';
+  for (const route of MAP_ROUTES) {
     miniCtx.beginPath();
-    miniCtx.arc(cx, cy, radius * (i + 1) / 10, 0, Math.PI * 2);
-    miniCtx.arc(cx, cy, radius * i / 10, 0, Math.PI * 2, true);
-    miniCtx.fillStyle = RARITIES[i].zone;
-    miniCtx.fill('evenodd');
-  }
-  miniCtx.beginPath();
-  miniCtx.arc(cx, cy, radius / 10, 0, Math.PI * 2);
-  miniCtx.fillStyle = RARITIES[0].zone;
-  miniCtx.fill();
-  miniCtx.strokeStyle = 'rgba(230,243,221,.45)';
-  miniCtx.lineWidth = 1;
-  for (let i = 1; i <= 10; i++) {
-    miniCtx.beginPath();
-    miniCtx.arc(cx, cy, radius * i / 10, 0, Math.PI * 2);
+    route.points.forEach(([x, y], index) => index ? miniCtx.lineTo(mapX(x), mapY(y)) : miniCtx.moveTo(mapX(x), mapY(y)));
+    miniCtx.strokeStyle = '#18291d';
+    miniCtx.lineWidth = 8;
     miniCtx.stroke();
+    miniCtx.strokeStyle = ZONES[route.tier].color;
+    miniCtx.globalAlpha = .78;
+    miniCtx.lineWidth = 5;
+    miniCtx.stroke();
+  }
+  miniCtx.globalAlpha = 1;
+  for (let i = 0; i < ZONES.length; i++) {
+    const zone = ZONES[i];
+    miniCtx.fillStyle = zone.color;
+    miniCtx.beginPath();
+    miniCtx.arc(mapX(zone.x), mapY(zone.y), i >= 7 ? 5 : 4, 0, Math.PI * 2);
+    miniCtx.fill();
   }
   for (const monster of game.monsters) {
     if (!monster.isBoss) continue;
-    const mx = cx + (monster.x / WORLD_RADIUS) * radius;
-    const my = cy + (monster.y / WORLD_RADIUS) * radius;
     miniCtx.fillStyle = monster.color;
     miniCtx.beginPath();
-    miniCtx.arc(mx, my, 2.8, 0, Math.PI * 2);
+    miniCtx.arc(mapX(monster.x), mapY(monster.y), 2.7, 0, Math.PI * 2);
     miniCtx.fill();
   }
-  const px = cx + (game.player.x / WORLD_RADIUS) * radius;
-  const py = cy + (game.player.y / WORLD_RADIUS) * radius;
   miniCtx.fillStyle = '#fff';
   miniCtx.beginPath();
-  miniCtx.arc(px, py, 4, 0, Math.PI * 2);
+  miniCtx.arc(mapX(game.player.x), mapY(game.player.y), 4, 0, Math.PI * 2);
   miniCtx.fill();
-  miniCtx.strokeStyle = '#223b2b';
-  miniCtx.lineWidth = 1.5;
+  miniCtx.strokeStyle = '#15271b';
+  miniCtx.lineWidth = 1.4;
   miniCtx.stroke();
+  miniCtx.strokeStyle = 'rgba(230,243,221,.5)';
+  miniCtx.lineWidth = 1;
+  miniCtx.strokeRect(pad, pad, mapW, mapH);
 }
 
 function draw() {
@@ -846,11 +1056,6 @@ function updateHud(force = false) {
   document.querySelector('#hp-fill').style.width = `${Math.max(0, player.hp / player.maxHp) * 100}%`;
   document.querySelector('#xp-label').textContent = `${player.xp} / ${player.nextXp}`;
   document.querySelector('#xp-fill').style.width = `${Math.max(0, player.xp / player.nextXp) * 100}%`;
-  document.querySelector('#damage-label').textContent = `${player.damage} DMG`;
-  const zone = RARITIES[game.zoneIndex];
-  const zoneLabel = document.querySelector('#zone-label');
-  zoneLabel.textContent = zone.name.toUpperCase();
-  zoneLabel.style.color = zone.color;
 }
 
 function loop(now) {
@@ -870,6 +1075,7 @@ window.addEventListener('keydown', (event) => {
   }
   keys.add(key);
   if (key === ' ' && game && !game.dead && !event.repeat) attack();
+  if (key === 'z' && game && !game.dead && !event.repeat) toggleSwords();
 });
 window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
 window.addEventListener('blur', () => { keys.clear(); if (game) pointer.down = false; });
@@ -889,7 +1095,7 @@ canvas.addEventListener('pointerdown', (event) => {
 window.addEventListener('pointerup', () => { pointer.down = false; });
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
-// Simple touch D-pad for phones and tablets.
+// Touch movement controls.
 document.querySelectorAll('[data-move]').forEach((button) => {
   const keyByMove = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright' };
   const key = keyByMove[button.dataset.move];

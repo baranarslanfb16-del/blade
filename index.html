@@ -37,22 +37,27 @@
           <div class="section-kicker">LATEST NEWS</div>
           <h2 id="updates-title">UPDATES</h2>
         </div>
-        <span class="update-count">03</span>
+        <span class="update-count">04</span>
       </div>
       <article class="update-card">
         <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
-        <h3>Welcome to the Garden</h3>
-        <p>Explore ten rarity biomes arranged around a huge garden world.</p>
+        <h3>Garden Map</h3>
+        <p>A connected maze-like world with ten rarity chambers and winding paths.</p>
       </article>
       <article class="update-card">
         <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
-        <h3>Rarity system</h3>
-        <p>Monsters have rarity-based health, colors, sizes and spawn behavior.</p>
+        <h3>Monster Update</h3>
+        <p>Faster spawns, stronger body damage and physical monster collisions.</p>
       </article>
       <article class="update-card">
         <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
-        <h3>Wooden Sword</h3>
-        <p>Deal damage, watch hit effects, earn XP and level up as you fight.</p>
+        <h3>Sword Inventory</h3>
+        <p>Open SWORDS with Z. Your starter Wooden Sword is waiting in its own slot.</p>
+      </article>
+      <article class="update-card">
+        <div class="update-meta"><span class="tag">UPDATE</span><time datetime="2026-11-29">29.11.2026</time></div>
+        <h3>New Monster Bodies</h3>
+        <p>Higher-rarity monsters are much larger and use new armoured creature designs.</p>
       </article>
       <div class="updates-footer"><span class="pulse-dot"></span> MORE CONTENT COMING SOON</div>
     </aside>
@@ -74,9 +79,21 @@
         <div class="bar-label xp-label"><span>XP</span><span id="xp-label">0 / 25</span></div>
         <div class="bar xp-bar"><i id="xp-fill"></i></div>
       </section>
-      <div class="hud-sword"><span class="sword-emoji">⚔</span><span><small>WEAPON</small><strong>Wooden Sword</strong><em id="damage-label">10 DMG</em></span></div>
-      <div class="hud-zone"><small>CURRENT BIOME</small><strong id="zone-label">COMMON</strong></div>
-      <button id="back-button" class="back-button" type="button">EXIT</button>
+      <button id="back-button" class="back-button" type="button" aria-label="Return to main menu" title="Return to main menu">×</button>
+    </div>
+
+    <div class="inventory-dock">
+      <section id="swords-panel" class="swords-panel" hidden aria-label="Sword inventory">
+        <div class="inventory-heading"><strong>SWORDS</strong><span>1 SLOT</span><button id="swords-close" type="button" aria-label="Close swords">×</button></div>
+        <button class="inventory-slot selected" type="button" aria-label="Wooden Sword, Common, 10 damage">
+          <span class="inventory-sword-icon">⚔</span>
+          <span class="inventory-item-name">Wooden Sword</span>
+          <span class="inventory-item-rarity">COMMON · 10 DMG</span>
+        </button>
+      </section>
+      <button id="swords-toggle" class="swords-toggle" type="button" aria-expanded="false" aria-controls="swords-panel">
+        <span aria-hidden="true">⚔</span> SWORDS <kbd>Z</kbd>
+      </button>
     </div>
 
     <div class="game-chat" aria-label="Game announcements">
@@ -89,11 +106,16 @@
       <span>WORLD MAP</span>
     </div>
 
-    <div class="game-tip" id="game-tip">WASD / ARROWS: MOVE &nbsp; · &nbsp; CLICK / SPACE: ATTACK</div>
+    <div class="game-tip" id="game-tip">WASD / ARROWS: MOVE &nbsp; · &nbsp; CLICK / SPACE: ATTACK &nbsp; · &nbsp; Z: SWORDS</div>
 
     <div class="mobile-controls" aria-label="Touch movement controls">
       <button data-move="up" aria-label="Move up">▲</button>
       <div><button data-move="left" aria-label="Move left">◀</button><button data-move="down" aria-label="Move down">▼</button><button data-move="right" aria-label="Move right">▶</button></div>
+    </div>
+
+    <div id="return-loading" class="return-loading" hidden aria-live="polite">
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <strong>LOADING...</strong>
     </div>
 
     <div id="game-over" class="game-over" hidden>

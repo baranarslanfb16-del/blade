@@ -1,50 +1,64 @@
 # BLADE.IO — Garden Arena Prototype
 
-This is a static HTML/CSS/JavaScript browser-game prototype designed for deployment on Vercel.
+A static HTML/CSS/JavaScript browser-game prototype designed for public deployment on Vercel.
 
 ## Main menu
 
 - English-language interface
 - Player-name field and PLAY button (no alert popups)
-- Animated garden creatures in the menu background
+- Animated ambient particles
 - Updates panel
 
 ## Current playable features
 
-- A large, circular garden world with ten concentric rarity biomes
-- Player starts in the Common Garden
+- Rectangular, maze-like Garden map with connected paths and rarity chambers, based on the supplied map reference
+- Common starting chamber; Unusual, Rare, Epic, Legendary, Mythic, Ultra, Super, Unique and Eternal areas
+- Top-right `×` button shows a short `LOADING...` screen before returning to the main menu
 - WASD / arrow-key movement, mouse / Space attacks
 - Wooden Sword starts at 10 damage
-- Flower-like monsters with rarity labels, health bars beneath them and hit-flash effects
-- Floating damage numbers for both monster hits and player damage
-- Monsters wander around their spawn area and only chase when the player gets close; they do not rush from across the map
-- Health, XP, levels, death/retry and biome-entry chat messages
-- Minimap with rarity rings and special-monster markers
-- Ultra, Super and Unique monsters each have a five-minute spawn timer and are announced in Garden Chat
+- Bottom-left `SWORDS [Z]` inventory button with one sword slot
+- Round armoured player character and original non-flower monster designs
+- Rarity-based monster sizes, health bars beneath monsters and white hit-flash effects
+- Floating damage numbers for monster hits and player damage
+- Monsters wander in their home area, chase only when the player gets close, and use circle collision/separation so they do not stack inside one another
+- 200 starting player HP, XP, levels, death/retry and area-entry chat messages
+- Rectangular minimap showing the Garden rooms and connecting paths
+- Ultra, Super, Unique and Eternal bosses are announced in Garden Chat
 - Responsive touch movement pad for mobile
 
-## Rarity and monster health
+## Monster stats
 
-| Rarity | Monster HP |
-|---|---:|
-| Common | 20 |
-| Unusual | 50 |
-| Rare | 200 |
-| Epic | 1,500 |
-| Legendary | 10,000 |
-| Mythic | 100,000 |
-| Ultra | 600,000 |
-| Super | 1,300,000 |
-| Unique | 30,000,000 |
-| Eternal | Not set yet |
+| Rarity | HP | Body damage | Radius / size |
+|---|---:|---:|---:|
+| Common | 20 | 30 | 14 |
+| Unusual | 50 | 50 | 17 |
+| Rare | 200 | 100 | 20 |
+| Epic | 1,500 | 200 | 24 |
+| Legendary | 10,000 | 1,000 | 56 |
+| Mythic | 100,000 | 25,000 | 64 |
+| Ultra | 600,000 | 40,000 | 96 |
+| Super | 1,300,000 | 70,000 | 192 |
+| Unique | 30,000,000 | 150,000 | 288 |
+| Eternal | 30,000,000 | 150,000 | 288 |
 
-The supplied Ultra value was written as `600.00`; this prototype interprets it as **600,000**. Eternal HP was not provided, so the Eternal biome is present but does not spawn monsters yet.
+Eternal currently shares Unique's HP, body damage, speed, XP and size, but has a longer spawn interval.
 
 ## Spawn behavior
 
-- Common through Mythic monsters spawn near the player in the biome they are currently exploring.
-- Monsters wander around their spawn location and only chase players inside a short aggro radius.
-- Ultra, Super and Unique each have a separate 300-second (5-minute) spawn timer. They spawn in their own biome and post an announcement in Garden Chat.
+- Common through Mythic monsters spawn in the area the player is currently exploring.
+- Standard spawn intervals range from about 0.72 to 1.25 seconds, with occasional double spawns. Each area has a monster cap to keep performance stable.
+- Ultra's first spawn opportunity is after 25 seconds, then every 120 seconds.
+- Super's first spawn opportunity is after 40 seconds, then every 180 seconds.
+- Unique's first spawn opportunity is after 55 seconds, then every 240 seconds.
+- Eternal's first spawn opportunity is after 100 seconds, then every 480 seconds.
+- A boss only appears if one of the same rarity is not already alive.
+
+## Controls
+
+- `WASD` / arrow keys: move
+- Mouse click / `SPACE`: attack
+- `Z`: open or close Swords inventory
+- Top-right `×`: return to the main menu (shows Loading first)
 
 ## Run locally
 
@@ -61,10 +75,4 @@ No framework or build command is required. The project is a static site.
 
 ## Public website vs. online multiplayer
 
-A public Vercel deployment can be opened by anyone with the URL, as long as the Vercel project/deployment is not protected by access controls. However, **this prototype is not yet a shared multiplayer server**: each visitor runs their own local game in their browser. To let different players see and fight beside each other in the same world, BLADE.IO still needs a real-time backend (for example, a WebSocket game server) and server-side player synchronization.
-
-## Notes
-
-- Ultra HP is set to 600,000 based on the likely intended interpretation of `600.00`.
-- Eternal monster HP and spawn timing still need to be decided.
-- All player-facing text is in English.
+A public Vercel deployment can be opened by anyone with the URL, as long as the Vercel project/deployment is not protected by access controls. This prototype is not yet a shared multiplayer server: each visitor runs their own local game in their browser. To let different players see and fight beside each other in the same world, BLADE.IO still needs a real-time backend (for example, a WebSocket game server) and server-side player synchronization.
