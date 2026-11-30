@@ -1,28 +1,20 @@
-/* BLADE.IO v0.9.0 Major Update layer
+/* BLADE.IO v1.0.0 Major Update layer
  * Loaded after script.js. Keeps the original player and Bee artwork intact.
  */
 (() => {
   'use strict';
 
+  // Keep the established v0.7.3 rarity colors for Bees and biomes.
   const rarityColors = [
-    '#205b32', // Common - dark green
-    '#f4d52b', // Unusual - yellow
-    '#174b91', // Rare - dark blue
-    '#59228b', // Epic - dark purple
-    '#c92b36', // Legendary - red
-    '#84dfff', // Mythic - light blue
-    '#ff31c8', // Ultra - fluorescent pink
-    '#a7ec8b', // Super - light green
-    '#111111', // Unique - black
-    '#f7fbff'  // Eternal - white
+    '#a7aaa3', '#79d45e', '#65a9f3', '#b57ce8', '#f2a64f',
+    '#ec637c', '#f5df63', '#ef79c9', '#54e0d0', '#d7d0ff'
   ];
   const fanDamage = [60, 120, 300, 400, 1000, 3000, 15000, 30000, 50000, 50000];
-  const obeseSwordDamage = [100, 125, 300, 303, 500, 2000, 16000, 100000, 300000, 350000];
+  const obeseSwordDamage = [11, 16, 22, 55, 320, 2200, 4200, 8500, 11500, 22000];
   const hpValues = [100, 200, 450, 1000, 1900, 3000, 10000, 30000, 37000, 100000];
   const hpTotalCosts = [0, 2, 7, 15, 20, 30, 40, 52, 60, 99];
   const hpStepCosts = hpTotalCosts.map((cost, index) => index ? cost - hpTotalCosts[index - 1] : 0);
-  const fanChance = 0.19;
-  const zoneCaps = [17, 16, 15, 14, 12, 12, 10];
+  const zoneCaps = [22, 22, 24, 24, 24, 28, 44];
   const original = {};
 
   function pointsForLevel(level) {
@@ -43,13 +35,11 @@
     RARITIES[i].color = rarityColors[i];
     if (ZONES[i]) ZONES[i].color = rarityColors[i];
   }
-  for (const sword of BEE_SWORDS) sword.color = rarityColors[sword.tierIndex];
+  for (const sword of BEE_SWORDS) { sword.color = rarityColors[sword.tierIndex]; sword.damage = Math.round(sword.damage * 0.78); }
 
-  // The maze was made entirely of the earthy blocks the user wants removed.
-  MAZE_WALLS.length = 0;
-  WALL_SPATIAL_GRID.clear();
+  // Preserve the existing world geometry and collision walls.
   ZONE_INITIAL_COUNTS.splice(0, ZONE_INITIAL_COUNTS.length, 6, 6, 5, 5, 4, 4, 3, 0, 0, 0);
-  ZONE_SPAWN_INTERVALS.splice(0, ZONE_SPAWN_INTERVALS.length, 4.8, 5.7, 6.6, 7.6, 9.0, 9.8, 11.5, 999, 999, 999);
+  ZONE_SPAWN_INTERVALS.splice(0, ZONE_SPAWN_INTERVALS.length, 4.5, 5.0, 5.5, 5.8, 6.4, 6.8, 2.7, 999, 999, 999);
 
   // New weapon definitions: one stack per rarity, earned from the matching Beşiktaş fan.
   const OBESE_SWORDS = RARITIES.map((rarity, tierIndex) => ({
@@ -72,8 +62,9 @@
     if (!monster) return monster;
     const tier = Math.max(0, Math.min(9, Number(monster.tierIndex) || 0));
     monster.isFatFan = true;
-    monster.kind = 'Besiktas Fan';
-    monster.name = `${RARITIES[tier].name} Beşiktaş Fan`;
+    monster.isMEnes = true;
+    monster.kind = 'M.Enes';
+    monster.name = `${RARITIES[tier].name} M.Enes`;
     monster.color = rarityColors[tier];
     monster.damage = fanDamage[tier];
     monster.maxHp = RARITIES[tier].hp; // Same HP as the Bee of the same rarity.
@@ -115,8 +106,7 @@
     for (const monster of state.monsters) {
       const rarity = RARITIES[monster.tierIndex] || RARITIES[0];
       monster.color = rarityColors[monster.tierIndex] || rarityColors[0];
-      if (monster.isFatFan) markAsFan(monster);
-      else if (!monster.isBoss && Math.random() < fanChance) markAsFan(monster);
+      if (monster.isMEnes || monster.isFatFan) markAsFan(monster);
     }
     state.spawnTimers = ZONE_SPAWN_INTERVALS.slice();
     return state;
@@ -129,25 +119,18 @@
       const localCount = g.monsters.filter(m => m.zoneIndex === zoneIndex && !m.isBoss).length;
       if (localCount >= zoneCaps[zoneIndex]) return null;
     }
-    const monster = original.addLocalMonster(zoneIndex, initial, forcedTier);
-    if (monster && Math.random() < fanChance) markAsFan(monster);
-    return monster;
+    return original.addLocalMonster(zoneIndex, initial, forcedTier);
   };
 
   original.spawnBoss = spawnBoss;
   spawnBoss = function (tierIndex) {
-    const before = safeGame()?.monsters?.length || 0;
-    original.spawnBoss(tierIndex);
-    const g = safeGame();
-    if (g && g.monsters.length > before && Math.random() < 0.2) {
-      const boss = g.monsters[g.monsters.length - 1];
-      if (boss && boss.tierIndex === tierIndex && boss.isBoss) markAsFan(boss);
-    }
+    if (tierIndex === 8) return; // Unique is disabled in the revised world.
+    return original.spawnBoss(tierIndex);
   };
 
   original.rollBeeSwordDrop = rollBeeSwordDrop;
   rollBeeSwordDrop = function (monster) {
-    if (monster?.isFatFan) {
+    if (monster?.isMEnes || monster?.isFatFan) {
       const tier = Math.max(0, Math.min(9, Number(monster.tierIndex) || 0));
       return { swordId: OBESE_SWORDS[tier].id, count: 1, tierIndex: tier };
     }
@@ -242,6 +225,7 @@
     context.restore();
   }
 
+  window.drawMEnesMob = drawBesiktasFan;
   original.drawMonster = drawMonster;
   drawMonster = function (monster, cameraX, cameraY) {
     if (!monster?.isFatFan) return original.drawMonster(monster, cameraX, cameraY);
@@ -313,14 +297,12 @@
     for (const tree of forestTrees) drawTree(tree, cameraX, cameraY);
   };
 
-  // Remove only the redundant Garden Chat title; keep player-to-player messages working.
+  // The chat is fully removed from the visible game UI in this update.
   const removeChatTitle = () => {
-    const title = document.querySelector('.game-chat .chat-title span:first-child');
-    if (title) title.textContent = '';
     const chat = document.querySelector('.game-chat');
-    if (chat) chat.setAttribute('aria-label', 'Player messages');
+    if (chat) chat.remove();
     const text = document.querySelector('#game-tip');
-    if (text) text.textContent = 'WASD: MOVE · CLICK / SPACE: ATTACK · Z: SWORDS · V: MOBS · XP: UPGRADES';
+    if (text) text.textContent = 'WASD: MOVE · CLICK / SPACE: ATTACK · Z: WEAPONS · V: MOBS · X: XP TREE';
   };
   removeChatTitle();
 
@@ -351,6 +333,15 @@
     .blade-tree-legend{max-width:980px;margin:0 auto;color:#a9bba5;font-size:12px;text-align:center}
     @media(max-width:680px){.blade-tree-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.blade-tree-node{min-height:145px;padding:12px}.blade-tree-node h3{font-size:13px}}
     @media(max-width:390px){.blade-tree-grid{grid-template-columns:1fr}.blade-tree-node{min-height:115px}}
+    .blade-tree-divider{max-width:980px;height:2px;margin:34px auto 24px;background:linear-gradient(90deg,transparent,rgba(219,235,205,.75),transparent)}
+    .blade-slot-branch{max-width:980px;margin:0 auto 18px;padding:22px;border:2px solid #b68be9;border-radius:16px;background:linear-gradient(145deg,rgba(57,33,85,.72),rgba(12,17,28,.94));box-shadow:0 0 26px rgba(182,139,233,.12);display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+    .blade-slot-branch h3{margin:0;color:#e4c4ff;letter-spacing:.12em;font-size:19px}
+    .blade-slot-branch p{margin:0;color:#d4c7e4}
+    .blade-slot-status{font-weight:1000;color:#e5d2ff;letter-spacing:.08em}
+    .blade-slot-branch button,.blade-tree-reset{border:0;border-radius:10px;padding:11px 18px;font-weight:1000;cursor:pointer}
+    .blade-slot-branch button{background:#c49ae9;color:#241334}
+    .blade-slot-branch button:disabled{background:#42354d;color:#bba9c7;cursor:default}
+    .blade-tree-reset{display:block;margin:0 auto 22px;background:#9b2935;color:#fff;border:1px solid #e67a83}
     .blade-craft-fx{position:fixed;inset:0;z-index:9998;display:none;pointer-events:none;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(206,246,173,.20),rgba(7,16,9,.82));backdrop-filter:blur(2px)}
     .blade-craft-fx.show{display:flex;animation:bladeFlash .7s ease-in-out}
     @keyframes bladeFlash{0%{opacity:0}25%{opacity:1}78%{opacity:1}100%{opacity:0}}
@@ -361,6 +352,18 @@
     .blade-craft-label{position:absolute;margin-top:122px;color:#f4ffe9;font-weight:1000;letter-spacing:.18em;text-shadow:0 0 18px #8cfa77}
     .blade-craft-fx.fail .blade-craft-label{color:#ffb1b1;text-shadow:0 0 18px #ff5555}
   `;
+  hpTreeStyle.textContent += `
+    #weapon-slot-2{position:fixed;left:calc(50% + 43px);bottom:13px;transform:none;z-index:31;width:68px;height:68px;border:2px solid rgba(189,222,185,.35);border-radius:14px;background:rgba(8,17,11,.86);display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+    #weapon-slot.selected{outline:3px solid #e4c4ff;outline-offset:3px}
+    #weapon-slot-2.has-weapon{border-color:var(--rarity-color);box-shadow:0 0 20px color-mix(in srgb,var(--rarity-color),transparent 60%)}
+    #weapon-slot-2.selected{outline:3px solid #e4c4ff;outline-offset:3px}
+    #weapon-slot-2 canvas{width:60px;height:60px}
+    #weapon-slot-2 .weapon-slot-key{position:absolute;right:3px;bottom:2px}
+    #weapon-slot-2.visible{display:flex!important}
+    @media(max-width:760px){#weapon-slot-2{width:58px;height:58px;left:calc(50% + 43px);bottom:10px}#weapon-slot-2 canvas{width:52px;height:52px}}
+    .game-chat,.mobile-controls{display:none!important}
+    .hp-bar[style*="display: none"]{display:none!important}
+  `;
   document.head.appendChild(hpTreeStyle);
 
   const hpTree = document.createElement('section');
@@ -369,7 +372,15 @@
     <header class="blade-tree-head"><div><h2>✚ HP EVOLUTION TREE</h2><p>Spend XP points to unlock permanent maximum health upgrades.</p></div><button class="blade-tree-close" type="button" aria-label="Close">×</button></header>
     <div class="blade-tree-balance"><span>AVAILABLE XP POINTS</span><strong id="blade-tree-points">0 XP</strong><span id="blade-tree-hp">MAX HP: 100</span></div>
     <div class="blade-tree-grid" id="blade-tree-nodes"></div>
-    <p class="blade-tree-legend">Each node unlocks the next one. Eternal has no separate HP node in this update.</p>`;
+    <div class="blade-tree-divider"></div>
+    <section class="blade-slot-branch">
+      <h3>⚔ LEGENDARY SLOT</h3>
+      <p>Unlock a second weapon hand for <b>20 XP</b>. Both weapons add their damage together.</p>
+      <div id="blade-slot-status" class="blade-slot-status">SLOT 2 LOCKED</div>
+      <button id="blade-slot-unlock" type="button">UNLOCK SECOND SLOT · 20 XP</button>
+    </section>
+    <button id="blade-tree-reset" class="blade-tree-reset" type="button">RESET XP TREE · REFUND ALL XP</button>
+    <p class="blade-tree-legend">HP upgrades and the Legendary Slot are separate branches. Reset refunds all XP spent in this tree.</p>`;
   document.body.appendChild(hpTree);
   const treeNodes = hpTree.querySelector('#blade-tree-nodes');
   const treePoints = hpTree.querySelector('#blade-tree-points');
@@ -396,14 +407,26 @@
       node.innerHTML = `<h3><i style="color:${rarityColors[index - 1]};background:${rarityColors[index - 1]}"></i>${labels[index - 1]}</h3><p>Maximum HP: <b>${numberFormat.format(hpValues[index])}</b></p><p>${owned ? 'UNLOCKED' : next ? `Cost: ${cost} XP` : `Requires ${labels[index - 2]}`}</p><button type="button" ${owned || !canBuy ? 'disabled' : ''} data-hp-tier="${index}">${owned ? 'UNLOCKED ✓' : next ? (canBuy ? 'UNLOCK' : 'NOT ENOUGH XP') : 'LOCKED'}</button>`;
       treeNodes.appendChild(node);
     }
+    renderSlotBranch();
   }
 
-  function openHpTreeIfOpen() { if (treeOpen) renderHpTree(); }
+  function renderSlotBranch() {
+    const g = safeGame();
+    if (!g?.player) return;
+    const unlocked = Number(g.player.weaponSlotTier) >= 1;
+    const status = hpTree.querySelector('#blade-slot-status');
+    const button = hpTree.querySelector('#blade-slot-unlock');
+    status.textContent = unlocked ? 'SLOT 2 UNLOCKED ✓ · BOTH WEAPONS DEAL DAMAGE' : 'SLOT 2 LOCKED · COST: 20 XP';
+    button.textContent = unlocked ? 'LEGENDARY SLOT UNLOCKED ✓' : 'UNLOCK SECOND SLOT · 20 XP';
+    button.disabled = unlocked || (Number(g.player.hpUpgradePoints) || 0) < 20;
+  }
+  function openHpTreeIfOpen() { if (treeOpen) { renderHpTree(); renderSlotBranch(); } }
   function openHpTree() {
     const g = safeGame();
     if (!g?.player) return;
     treeOpen = true; renderHpTree(); hpTree.classList.add('open');
   }
+  window.__bladeOpenHpTree = openHpTree;
   function closeHpTree() { treeOpen = false; hpTree.classList.remove('open'); }
   hpTree.querySelector('.blade-tree-close').addEventListener('click', closeHpTree);
   hpTree.addEventListener('click', event => {
@@ -424,10 +447,34 @@
     persistGame(); updateHud(true); renderHpTree();
   });
 
-  // Move the mobile Craft button beside the XP shortcut so the new control sits directly under MOBS.
+  hpTree.querySelector('#blade-slot-unlock').addEventListener('click', () => {
+    const g = safeGame(); if (!g?.player || Number(g.player.weaponSlotTier) >= 1) return;
+    if ((Number(g.player.hpUpgradePoints) || 0) < 20) return;
+    g.player.hpUpgradePoints -= 20;
+    g.player.weaponSlotTier = 1;
+    renderSlotBranch(); persistGame(); updateHud(true); renderHpTree();
+    try { drawWeaponSlot(); } catch (_) {}
+  });
+  hpTree.querySelector('#blade-tree-reset').addEventListener('click', () => {
+    const g = safeGame(); if (!g?.player) return;
+    if (!window.confirm('Reset the entire XP Tree and refund every XP point spent?')) return;
+    const oldTier = Math.max(0, Math.min(9, Number(g.player.hpUpgradeTier) || 0));
+    const hadSecondSlot = Number(g.player.weaponSlotTier) >= 1;
+    g.player.hpUpgradePoints = Math.max(0, Number(g.player.hpUpgradePoints) || 0) + hpTotalCosts[oldTier] + (hadSecondSlot ? 20 : 0);
+    if (g.equippedSword2Id) addSwordStack(g.equippedSword2Id, 1);
+    g.equippedSword2Id = null;
+    g.player.weaponSlotTier = 0;
+    g.player.hpUpgradeTier = 0;
+    g.player.maxHp = 100;
+    g.player.hp = 100;
+    g.player.invulnerable = Math.max(Number(g.player.invulnerable) || 0, 1.0);
+    g.selectedWeaponSlot = 1;
+    persistGame(); renderInventory(); drawWeaponSlot(); updateHud(true); renderHpTree(); renderSlotBranch();
+  });
+
+  // Keep CRAFT in its original column; the XP Tree shortcut is drawn directly below it.
   original.canvasButton = canvasButton;
   canvasButton = function (text, x, y, width, height, id, accent = false, danger = false, fontSize = 10) {
-    if (id === 'craft' && x === 14 && y === 180 && window.innerWidth < 760) x = 124;
     return original.canvasButton(text, x, y, width, height, id, accent, danger, fontSize);
   };
 
@@ -439,11 +486,11 @@
     const compact = w < 760 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && w < 1024);
     const shortScreen = h < 520;
     if (compact && shortScreen) {
-      canvasButton(`✚ XP ${game.player.hpUpgradePoints || 0}`, Math.max(8, w - 104), 96, 96, 34, 'hp-tree', false, false, 7.5);
+      canvasButton('XP TREE [X]', 172, 136, 86, 32, 'hp-tree', false, true, 7.2);
     } else if (compact) {
-      canvasButton(`✚ XP ${game.player.hpUpgradePoints || 0}`, 14, 180, 104, 36, 'hp-tree', false, false, 8);
+      canvasButton('XP TREE [X]', 14, 222, 104, 34, 'hp-tree', false, true, 8);
     } else {
-      canvasButton(`✚ XP TREE · ${game.player.hpUpgradePoints || 0}`, 14, 100, 152, 34, 'hp-tree', false, false, 8);
+      canvasButton('XP TREE [X]', 14, Math.max(8, h - 140), 136, 34, 'hp-tree', false, true, 8.5);
     }
   };
 
@@ -479,7 +526,7 @@
     }, 950);
   };
 
-  // Replace Garden Chat heading only, retain the chat feature and its messages.
+  // Legacy canvas chat text is suppressed.
   original.canvasText = canvasText;
   canvasText = function (text, ...args) {
     if (String(text).trim().toUpperCase() === 'GARDEN CHAT') return;
@@ -499,7 +546,7 @@
   // Tiny visual version marker in the Major Updates panel.
   const updatesList = document.querySelector('#major-updates-list');
   if (updatesList) {
-    updatesList.innerHTML = `<article class="major-update-card" style="padding:14px;margin:8px 0;border:1px solid rgba(169,223,133,.32);border-radius:12px;background:rgba(18,38,23,.72)"><small style="color:#a9df85;font-weight:900;letter-spacing:.12em">V0.9.0 · MAJOR UPDATE</small><h3 style="margin:7px 0;color:#f2f6ed">Forest Awakening & XP Evolution</h3><p style="margin:5px 0;color:#c8d8c2;font-size:13px;line-height:1.55">A new Beşiktaş fan mob, Obese Sword drops, a linked HP upgrade tree, rarity color overhaul, lighter mob spawning, RNG crafting effects and a pass-through forest map.</p></article>`;
+    updatesList.innerHTML = `<article class="major-update-card" style="padding:14px;margin:8px 0;border:1px solid rgba(169,223,133,.32);border-radius:12px;background:rgba(18,38,23,.72)"><small style="color:#a9df85;font-weight:900;letter-spacing:.12em">V1.0.0 · MAJOR UPDATE</small><h3 style="margin:7px 0;color:#f2f6ed">Shared World & Dual Weapon Combat</h3><p style="margin:5px 0;color:#c8d8c2;font-size:13px;line-height:1.55">Separate M.Enes mob and Obese Sword, shared monster world, biome spawn overhaul, dual joysticks, craftable weapon families, Legendary Slot and XP Tree reset.</p></article>`;
   }
 
   // Canvas labels use current sword names instead of hard-coded Bee Stinger wording.
@@ -515,5 +562,732 @@
   if (gameShell) chatObserver.observe(gameShell, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
 
   updateCollectionColors();
-  console.info('[BLADE.IO] v0.9.0 Major Update layer loaded.');
+  console.info('[BLADE.IO] v1.0.0 base feature layer loaded.');
+})();
+
+
+
+/* v1.0.0 full feature layer */
+(() => {
+  'use strict';
+  const g = () => (typeof game !== 'undefined' ? game : null);
+  const tierDamage = [60, 120, 300, 400, 1000, 3000, 15000, 30000, 50000, 50000];
+  const zoneCapsLocal = [22,22,24,24,24,28,44];
+  const sharedRoom = (window.BLADE_CONFIG && window.BLADE_CONFIG.room) || 'blade-public-world';
+  const sharedClientId = `${profileId}:${(window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+  let sharedLoop = 0;
+  let lastClaimAt = 0, lastReadAt = 0, lastPublishAt = 0, sharedBusy = false;
+  let lastOwnerStateLoaded = false;
+  let wasOwner = false;
+  let lastSnapshotRevision = -1;
+  let lastEventPollAt = 0;
+  const claimedDrops = new Set();
+  window.__bladeWorldMirror = false;
+  window.__bladeWorldOwner = false;
+  window.__bladeMoveStick = { x: 0, y: 0 };
+  window.__bladeAttackStick = { x: 0, y: 0 };
+  window.__bladeClaimedDropIds = claimedDrops;
+
+  // Exact requested rarity distribution. The seventh biome is an Ultra field, not a Unique spawn area.
+  chooseTierForZone = function(zoneIndex, x, y) {
+    const roll = Math.random() * 100;
+    if (zoneIndex === 0) return 0;
+    if (zoneIndex === 1) return 1;
+    if (zoneIndex === 2) return roll < 55 ? 3 : roll < 85 ? 2 : 1; // Epic / Rare / Unusual
+    if (zoneIndex === 3) return roll < 90 ? 3 : 4;                 // Epic with a little Legendary
+    if (zoneIndex === 4) return roll < 80 ? 4 : 5;                 // Legendary with some Mythic
+    if (zoneIndex === 5) return 5;                                 // Mythic only
+    if (zoneIndex === 6) return 6;                                 // Ultra only
+    return null;
+  };
+  WORLD.bottom = Math.max(WORLD.bottom, 2460);
+  if (ZONES[6]) { ZONES[6].height = 2160; ZONES[6].y = ZONES[6].top + 1080; }
+  RARITIES[6].boss = false;
+  RARITIES[7].interval = 900;
+  RARITIES[9].interval = 86400;
+  ZONE_INITIAL_COUNTS.splice(0, ZONE_INITIAL_COUNTS.length, 8, 8, 10, 10, 10, 12, 28, 0, 0, 0);
+  ZONE_SPAWN_INTERVALS.splice(0, ZONE_SPAWN_INTERVALS.length, 4.5, 5.0, 5.5, 5.8, 6.4, 6.8, 2.7, 999, 999, 999);
+  /* Zone caps are enforced locally below. */
+
+  // Keep the many ordinary Ultra mobs in the early Ultra field; the Super spawn is reserved for the rear field.
+  const previousFindZoneSpawnPoint = findZoneSpawnPoint;
+  findZoneSpawnPoint = function(zoneIndex, tierIndex, existing = [], player = null, isBoss = false) {
+    if(zoneIndex !== 6 || (tierIndex != null && tierIndex !== 6)) {
+      return previousFindZoneSpawnPoint(zoneIndex, tierIndex, existing, player, isBoss);
+    }
+    const zone=ZONES[6];
+    for(let attempt=0;attempt<700;attempt++) {
+      const selectedTier=tierIndex == null ? chooseTierForZone(zoneIndex,0,0) : tierIndex;
+      if(selectedTier == null) continue;
+      const radius=RARITIES[selectedTier].size;
+      const x=zone.left+radius+100+Math.random()*Math.max(1,zone.width-2*(radius+100));
+      const y=zone.top+radius+100+Math.random()*Math.max(1,zone.height*.56-2*(radius+100));
+      if(!isWalkable(x,y,radius)) continue;
+      if(player && Math.hypot(x-player.x,y-player.y)<player.radius+radius+(isBoss?260:90)) continue;
+      if(existing.some(m=>Math.hypot(x-m.x,y-m.y)<radius+m.radius+42)) continue;
+      return {x,y,tierIndex:selectedTier};
+    }
+    return null;
+  };
+
+  // Stable IDs are required for shared hits, drops and snapshots.
+  const previousMakeMonster = makeMonster;
+  makeMonster = function(tierIndex, x, y, isBoss = false, zoneIndex = tierIndex) {
+    const mob = previousMakeMonster(tierIndex, x, y, isBoss, zoneIndex);
+    if (mob) mob.id = mob.id || (crypto.randomUUID ? crypto.randomUUID() : `mob-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    return mob;
+  };
+
+  function makeMEnes(mob) {
+    if (!mob) return mob;
+    const tier = Math.max(0, Math.min(9, Number(mob.tierIndex) || 0));
+    mob.isMEnes = true;
+    mob.isFatFan = true;
+    mob.kind = 'M.Enes';
+    mob.name = `${RARITIES[tier].name} M.Enes`;
+    mob.rarity = RARITIES[tier].name;
+    mob.color = RARITIES[tier].color;
+    mob.maxHp = RARITIES[tier].hp;
+    mob.hp = Math.min(Number(mob.hp) || mob.maxHp, mob.maxHp);
+    mob.damage = tierDamage[tier];
+    mob.radius = RARITIES[tier].size;
+    mob.dashTimer = 0; mob.dashCooldown = 99999;
+    mob.fanDanceSeed = Math.random() * Math.PI * 2;
+    return mob;
+  }
+
+  // Fresh player location every time the game is entered; saved progress stays, saved coordinates do not.
+  function chooseFreshSpawn(monsters = []) {
+    const zone = ZONES[0];
+    for (let i = 0; i < 180; i++) {
+      const x = zone.left + 180 + Math.random() * (zone.width - 360);
+      const y = zone.top + 180 + Math.random() * (zone.height - 360);
+      if (!isWalkable(x, y, 24)) continue;
+      if (monsters.some(m => Math.hypot(m.x - x, m.y - y) < (m.radius || 20) + 120)) continue;
+      return { x, y };
+    }
+    return { x: COMMON_SPAWN.x + 120 + Math.random() * 240, y: COMMON_SPAWN.y + 120 + Math.random() * 240 };
+  }
+
+  const previousMakeGame = makeGame;
+  makeGame = function(playerName) {
+    const saved = readSavedGame();
+    const state = previousMakeGame(playerName);
+    if (!state || !state.player) return state;
+    // World starts fresh locally; after Supabase setup the elected owner loads the shared world row.
+    state.monsters = makeInitialMonsters();
+    state.droppedSwords = [];
+    state.spawnTimers = ZONE_SPAWN_INTERVALS.slice();
+    state.specialTimers = { 6: 999999, 7: 900, 8: 999999, 9: Math.floor(Math.random() * 86400) };
+    state.elapsed = 0;
+    state.superMythicRespawnTimer = 999999;
+    state.mEnesKillCounts = saved?.mEnesKillCounts || {};
+    state.equippedSword2Id = saved?.equippedSword2Id && getSwordDefinition(saved.equippedSword2Id) ? saved.equippedSword2Id : null;
+    state.selectedWeaponSlot = 1;
+    state.player.weaponSlotTier = Number(saved?.player?.weaponSlotTier) >= 1 ? 1 : 0;
+    if (state.player.weaponSlotTier < 1) state.equippedSword2Id = null;
+    state.player.hpUpgradeTier = Math.max(0, Math.min(9, Number(saved?.player?.hpUpgradeTier) || 0));
+    state.player.hpUpgradePoints = Number.isFinite(saved?.player?.hpUpgradePoints)
+      ? Math.max(0, Math.floor(saved.player.hpUpgradePoints))
+      : pointsForLevel(state.player.level);
+    state.player.maxHp = [100,200,450,1000,1900,3000,10000,30000,37000,100000][state.player.hpUpgradeTier];
+    // Enter every fresh session at full health using the HP Tree's purchased maximum.
+    state.player.hp = state.player.maxHp;
+    const spawn = chooseFreshSpawn(state.monsters);
+    state.player.x = spawn.x; state.player.y = spawn.y;
+    // Start with distinct M.Enes mobs in addition to Bees, never in place of them.
+    for (let i = 0; i < 2; i++) {
+      const zoneIndex = i;
+      const point = findZoneSpawnPoint(zoneIndex, null, state.monsters, state.player, false);
+      if (point) {
+        const enes = makeMonster(point.tierIndex, point.x, point.y, false, zoneIndex);
+        if (enes) state.monsters.push(makeMEnes(enes));
+      }
+    }
+    for (const mob of state.monsters) {
+      if (!mob.id) mob.id = `mob-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      if (mob.isMEnes || mob.isFatFan) makeMEnes(mob);
+    }
+    return state;
+  };
+
+  // Add M.Enes as a new spawn. A Bee remains a Bee and retains the original Bee drawing.
+  const previousAddLocalMonster = addLocalMonster;
+  addLocalMonster = function(zoneIndex, initial = false, forcedTier = null) {
+    const state = g();
+    const before = state?.monsters?.length || 0;
+    const mob = previousAddLocalMonster(zoneIndex, initial, forcedTier);
+    if (mob && zoneIndex <= 6 && state && Math.random() < 0.24 &&
+        state.monsters.filter(m => m.zoneIndex === zoneIndex && !m.isBoss).length < (zoneCapsLocal[zoneIndex] || 20)) {
+      const point = findZoneSpawnPoint(zoneIndex, mob.tierIndex, state.monsters, state.player, false);
+      if (point) {
+        const enes = makeMonster(mob.tierIndex, point.x, point.y, false, zoneIndex);
+        if (enes) state.monsters.push(makeMEnes(enes));
+      }
+    }
+    return mob;
+  };
+
+  // Unique never spawns. Super appears every 15 minutes in the later part of the Ultra biome.
+  // Eternal keeps its random daily timer and spawns in its own far-end zone.
+  spawnMythicEscort = function() { return null; };
+  const previousSpawnBoss = spawnBoss;
+  spawnBoss = function(tierIndex) {
+    if (tierIndex === 8 || tierIndex === 6) return;
+    const state = g();
+    if (tierIndex === 7) {
+      if (!state || state.monsters.some(m => m.tierIndex === 7 && m.isBoss)) return;
+      const zone = ZONES[6];
+      const radius = RARITIES[7].size;
+      let point = null;
+      for (let attempt = 0; attempt < 700; attempt++) {
+        const x = zone.left + radius + 100 + Math.random() * Math.max(1, zone.width - 2 * (radius + 100));
+        const y = zone.top + zone.height * 0.62 + Math.random() * zone.height * 0.30;
+        if (!isWalkable(x, y, radius)) continue;
+        if (Math.hypot(x - state.player.x, y - state.player.y) < state.player.radius + radius + 260) continue;
+        if (state.monsters.some(m => Math.hypot(x - m.x, y - m.y) < radius + m.radius + 80)) continue;
+        point = { x, y }; break;
+      }
+      if (!point) return;
+      const boss = makeMonster(7, point.x, point.y, true, 6);
+      if (!boss) return;
+      state.monsters.push(boss);
+      addChat('SUPER BEE HAS SPAWNED IN THE ULTRA BIOME!', 'boss');
+      return boss;
+    }
+    return previousSpawnBoss(tierIndex);
+  };
+
+  // Stable drop IDs let the world owner atomically remove a collected pickup from future snapshots.
+  const previousRollDrop = rollBeeSwordDrop;
+  rollBeeSwordDrop = function(monster) {
+    if (monster?.isMEnes) {
+      const tier = Math.max(0, Math.min(9, Number(monster.tierIndex) || 0));
+      const id = `obese-sword-${tier}`;
+      return { swordId: id, count: 1, tierIndex: tier };
+    }
+    return previousRollDrop(monster);
+  };
+  const previousPersist = persistGame;
+  persistGame = function() {
+    previousPersist();
+    const state = g(); if (!state) return;
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      const saved = raw ? JSON.parse(raw) : {};
+      saved.equippedSword2Id = state.equippedSword2Id || null;
+      saved.mEnesKillCounts = state.mEnesKillCounts || {};
+      saved.player = { ...(saved.player || state.player), weaponSlotTier: Number(state.player.weaponSlotTier) || 0 };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
+    } catch (err) { console.warn('BLADE.IO save extension failed:', err); }
+  };
+
+  // Make Obese Sword a visibly thick cutting blade with a normal lower grip.
+  window.drawObeseSwordLocal = function(context, length, sword) {
+    const tier = Math.max(0, Math.min(9, Number(sword?.tierIndex) || 0));
+    const color = sword?.color || RARITIES[tier].color;
+    const k = length / 64;
+    context.save(); context.scale(k, k);
+    context.lineCap = 'round'; context.lineJoin = 'round';
+    context.shadowColor = color; context.shadowBlur = tier >= 6 ? 12 : 5;
+    // Standard lower handle / grip.
+    context.strokeStyle = '#56351f'; context.lineWidth = 7;
+    context.beginPath(); context.moveTo(-20, 0); context.lineTo(5, 0); context.stroke();
+    context.strokeStyle = '#c49a5d'; context.lineWidth = 2;
+    context.beginPath(); context.moveTo(-15, -4); context.lineTo(-15, 4); context.moveTo(-9, -4); context.lineTo(-9, 4); context.stroke();
+    context.fillStyle = '#d6b57a'; context.beginPath(); context.arc(-21, 0, 4, 0, Math.PI*2); context.fill();
+    // Fat upper cutting blade: wide belly and broad clipped tip.
+    context.fillStyle = color; context.strokeStyle = '#241b14'; context.lineWidth = 1.7;
+    context.beginPath();
+    context.moveTo(1, -7); context.quadraticCurveTo(13, -14, 26, -13);
+    context.lineTo(42, -9); context.quadraticCurveTo(50, 0, 42, 9);
+    context.lineTo(26, 13); context.quadraticCurveTo(13, 14, 1, 7); context.closePath();
+    context.fill(); context.stroke();
+    context.shadowBlur = 0;
+    context.fillStyle = 'rgba(255,255,255,.38)';
+    context.beginPath(); context.moveTo(7,-4); context.quadraticCurveTo(22,-10,40,-7); context.quadraticCurveTo(24,-3,7,-4); context.fill();
+    context.restore();
+  };
+  window.drawObeseSwordIconOn = function(context, size, sword) {
+    context.save(); context.translate(size * .5, size * .5); context.rotate(-.72);
+    window.drawObeseSwordLocal(context, size * .84, sword);
+    context.restore();
+  };
+
+  // General recipe system: any tiered weapon family with five identical pieces can be crafted.
+  const previousGetCraftRecipe = getCraftRecipe;
+  getCraftRecipe = function(ids = canvasUi.craftSlots) {
+    if (!Array.isArray(ids) || ids.length !== 5 || ids.some(x => !x) || ids.some(x => x !== ids[0])) return null;
+    const weapon = getSwordDefinition(ids[0]);
+    if (!weapon || !Number.isInteger(weapon.tierIndex) || weapon.tierIndex < 0 || weapon.tierIndex > 7) return null;
+    const rule = BEE_STINGER_CRAFT_RULES[weapon.tierIndex];
+    if (!rule) return null;
+    const next = SWORDS.find(s => s.type === weapon.type && s.tierIndex === rule.nextTier) ||
+      (weapon.type === 'obese-sword' ? getSwordDefinition(`obese-sword-${rule.nextTier}`) : getSwordDefinition(`bee-stinger-${rule.nextTier}`));
+    if (!next) return null;
+    return { inputId: weapon.id, inputTier: weapon.tierIndex, outputId: next.id, outputTier: rule.nextTier, chance: rule.chance, family: weapon.type };
+  };
+  addCraftIngredient = function(swordId) {
+    if (!g() || canvasUi.craftSlots.length !== 5) return;
+    const weapon = getSwordDefinition(swordId);
+    if (!weapon || !Number.isInteger(weapon.tierIndex) || weapon.tierIndex > 7) { canvasUi.craftNotice = 'THIS WEAPON CANNOT BE CRAFTED'; return; }
+    const selected = canvasUi.craftSlots.filter(Boolean);
+    if (selected.length && selected[0] !== swordId) { canvasUi.craftNotice = 'USE FIVE IDENTICAL WEAPONS'; return; }
+    const stack = game.inventory.find(item => item.id === swordId);
+    const used = selected.length;
+    if (!stack || stack.count <= used) { canvasUi.craftNotice = 'NOT ENOUGH WEAPONS'; return; }
+    const idx = canvasUi.craftSlots.findIndex(id => !id);
+    if (idx < 0) return;
+    canvasUi.craftSlots[idx] = swordId;
+    canvasUi.craftNotice = `${used + 1}/5 SELECTED`;
+  };
+  removeCraftIngredient = function(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= 5) return;
+    canvasUi.craftSlots[index] = null; canvasUi.craftNotice = 'INGREDIENT RETURNED';
+  };
+  attemptBeeStingerCraft = function() {
+    if (!g()) return;
+    const recipe = getCraftRecipe();
+    if (!recipe) { canvasUi.craftNotice = 'SELECT FIVE IDENTICAL WEAPONS'; return; }
+    const stack = game.inventory.find(item => item.id === recipe.inputId);
+    if (!stack || stack.count < 5) { canvasUi.craftNotice = 'NOT ENOUGH WEAPONS'; return; }
+    if (Math.random() < recipe.chance) {
+      stack.count -= 5; addSwordStack(recipe.outputId, 1);
+      canvasUi.craftNotice = `SUCCESS! ${getSwordDefinition(recipe.outputId).name.toUpperCase()} CREATED`;
+    } else {
+      const lost = 1 + Math.floor(Math.random() * 4);
+      stack.count -= lost; canvasUi.craftNotice = `FAILED — ${lost} WEAPON${lost === 1 ? '' : 'S'} LOST`;
+    }
+    if (stack.count <= 0) game.inventory = game.inventory.filter(x => x.count > 0);
+    canvasUi.craftSlots = Array(5).fill(null);
+    renderInventory(); persistGame();
+  };
+
+  // Double equipment: selected slot receives the next inventory click; each hand is drawn separately.
+  function ensureSecondSlotButton() {
+    const first = document.querySelector('#weapon-slot');
+    if (!first || document.querySelector('#weapon-slot-2')) return document.querySelector('#weapon-slot-2');
+    const second = document.createElement('button');
+    second.id = 'weapon-slot-2'; second.className = 'weapon-slot';
+    second.type = 'button'; second.innerHTML = '<canvas width="64" height="64" aria-hidden="true"></canvas><span class="weapon-slot-key">2</span>';
+    second.setAttribute('aria-label', 'Second weapon slot. Unlock it in XP Tree.');
+    first.insertAdjacentElement('afterend', second);
+    return second;
+  }
+  const secondSlotButton = ensureSecondSlotButton();
+  function openWeaponInventory() {
+    if (typeof swordsPanel !== 'undefined') {
+      swordsPanel.hidden = false;
+      document.querySelector('#swords-toggle')?.setAttribute('aria-expanded', 'true');
+      renderInventory();
+    }
+  }
+  function selectWeaponSlot(index) {
+    const state = g(); if (!state) return;
+    if (index === 2 && Number(state.player.weaponSlotTier) < 1) { openTree(); return; }
+    state.selectedWeaponSlot = index;
+    drawWeaponSlot();
+    openWeaponInventory();
+  }
+  if (weaponSlot) weaponSlot.addEventListener('click', event => {
+    event.preventDefault(); event.stopImmediatePropagation(); selectWeaponSlot(1);
+  }, true);
+  if (secondSlotButton) secondSlotButton.addEventListener('click', event => {
+    event.preventDefault(); event.stopImmediatePropagation(); selectWeaponSlot(2);
+  }, true);
+  if (weaponSlot) weaponSlot.addEventListener('contextmenu', event => { event.preventDefault(); selectWeaponSlot(1); unequipSword(); });
+  if (secondSlotButton) secondSlotButton.addEventListener('contextmenu', event => { event.preventDefault(); selectWeaponSlot(2); unequipSword(); });
+
+  const previousDispatchCanvasAction = dispatchCanvasUiAction;
+  dispatchCanvasUiAction = function(hit) {
+    if (hit?.id === 'weapon-slot' && g()) g().selectedWeaponSlot = 1;
+    return previousDispatchCanvasAction(hit);
+  };
+
+  const previousEquipSword = equipSwordById;
+  equipSwordById = function(swordId) {
+    const state = g(); if (!state) return;
+    const index = Number(state.selectedWeaponSlot) === 2 && Number(state.player.weaponSlotTier) >= 1 ? 2 : 1;
+    const field = index === 2 ? 'equippedSword2Id' : 'equippedSwordId';
+    if (state[field] === swordId) return;
+    const stack = state.inventory.find(item => item.id === swordId && item.count > 0);
+    if (!stack) return;
+    const reserved = canvasUi.craftSlots.filter(id => id === swordId).length;
+    const equippedElsewhere = (state.equippedSwordId === swordId ? 1 : 0) + (state.equippedSword2Id === swordId ? 1 : 0);
+    if (stack.count <= reserved) { canvasUi.craftNotice = 'THAT WEAPON IS RESERVED FOR CRAFTING'; return; }
+    // One physical weapon cannot be duplicated across two hands unless the inventory contains two copies.
+    const previousInTarget = state[field];
+    if (equippedElsewhere && state[field] !== swordId && stack.count <= reserved) return;
+    stack.count -= 1;
+    if (stack.count <= 0) state.inventory = state.inventory.filter(item => item.count > 0);
+    if (previousInTarget) addSwordStack(previousInTarget, 1);
+    state[field] = swordId;
+    renderInventory(); drawWeaponSlot(); persistGame();
+  };
+  unequipSword = function() {
+    const state = g(); if (!state) return;
+    const index = Number(state.selectedWeaponSlot) === 2 ? 2 : 1;
+    const field = index === 2 ? 'equippedSword2Id' : 'equippedSwordId';
+    if (!state[field]) return;
+    addSwordStack(state[field], 1);
+    state[field] = null;
+    renderInventory(); drawWeaponSlot(); persistGame();
+  };
+  const previousDrawWeaponSlot = drawWeaponSlot;
+  drawWeaponSlot = function() {
+    previousDrawWeaponSlot();
+    const state = g(); const button = ensureSecondSlotButton();
+    if (!state || !button) return;
+    const unlocked = Number(state.player.weaponSlotTier) >= 1;
+    button.classList.toggle('visible', unlocked);
+    button.classList.toggle('selected', Number(state.selectedWeaponSlot) === 2);
+    const id = state.equippedSword2Id;
+    const sword = id ? getSwordDefinition(id) : null;
+    button.classList.toggle('has-weapon', !!sword);
+    button.style.setProperty('--rarity-color', sword?.color || 'transparent');
+    button.style.borderColor = sword?.color || (Number(state.selectedWeaponSlot) === 2 ? '#c49ae9' : '');
+    button.title = sword ? `${sword.name} · ${sword.damage} damage · Slot 2` : 'Select slot 2, then choose a weapon';
+    const icon = button.querySelector('canvas')?.getContext('2d');
+    if (icon) { icon.clearRect(0,0,64,64); if (sword) drawSwordIconAt(icon,32,32,56,sword); }
+    if (weaponSlot) weaponSlot.classList.toggle('selected', Number(state.selectedWeaponSlot) === 1);
+  };
+
+  const previousDrawPlayer = drawPlayer;
+  drawPlayer = function(cameraX, cameraY) {
+    const state = g();
+    if (state?.equippedSword2Id) {
+      const point = worldToScreen(state.player.x, state.player.y, cameraX, cameraY);
+      const sword = getSwordDefinition(state.equippedSword2Id);
+      if (sword) {
+        ctx.save(); ctx.translate(point.x, point.y); ctx.rotate(state.player.facing - 0.62); ctx.translate(-5, 13);
+        if (sword.type === 'bee-stinger') drawBeeStingerSwordLocal(ctx, 51, sword);
+        else if (sword.type === 'obese-sword') window.drawObeseSwordLocal(ctx, 51, sword);
+        else { ctx.strokeStyle = sword.color || '#d8d1bc'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-10,0); ctx.lineTo(34,0); ctx.stroke(); }
+        ctx.fillStyle = '#dfb18e'; ctx.beginPath(); ctx.arc(-3,0,5,0,Math.PI*2); ctx.fill();
+        ctx.restore();
+      }
+    }
+    previousDrawPlayer(cameraX, cameraY);
+  };
+
+  // Make the mob discovery panel contain both independent creatures and hover stats.
+  renderMobCollection = function() {
+    if (!g()) return;
+    mobsGrid.replaceChildren();
+    for (const tierIndex of MOB_COLLECTION_TIERS) {
+      const rarity = RARITIES[tierIndex];
+      const beeKills = game.killCounts[tierIndex] || 0;
+      const enesKills = game.mEnesKillCounts?.[tierIndex] || 0;
+      const entries = [
+        { label: `${rarity.name} Bee`, type: 'bee', kills: beeKills },
+        { label: `${rarity.name} M.Enes`, type: 'menes', kills: enesKills }
+      ];
+      for (const entry of entries) {
+        const tile = document.createElement('div');
+        tile.className = 'mob-collection-item';
+        tile.style.setProperty('--rarity-color', rarity.color);
+        tile.title = `${entry.label} · HP ${numberFormat.format(rarity.hp)} · Contact damage ${numberFormat.format(entry.type === 'menes' ? tierDamage[tierIndex] : rarity.damage)}`;
+        tile.setAttribute('aria-label', tile.title);
+        const icon = document.createElement('canvas'); icon.width=72; icon.height=72;
+        const c = icon.getContext('2d');
+        if (entry.kills > 0) {
+          if (entry.type === 'menes') window.drawMEnesMob(c,36,38,25,{...rarity,isAggro:false,wobble:0,color:rarity.color,tierIndex});
+          else drawBeeBody(c,36,34,25,rarity.color,1,false,0,tierIndex>=6);
+        } else {
+          c.globalAlpha=.18;
+          if (entry.type === 'menes') window.drawMEnesMob(c,36,38,25,{...rarity,isAggro:false,wobble:0,color:rarity.color,tierIndex});
+          else drawBeeBody(c,36,34,25,rarity.color,1,false,0,tierIndex>=6);
+          c.globalAlpha=1;
+        }
+        const label=document.createElement('strong'); label.textContent=entry.kills>0?entry.label:'???';
+        const count=document.createElement('small'); count.textContent=entry.kills>0?`${entry.kills} defeated`:'Not discovered';
+        tile.append(icon,label,count); mobsGrid.append(tile);
+      }
+    }
+  };
+
+  // Full HP bars disappear completely when health is full.
+  const oldUpdateHud = updateHud;
+  updateHud = function(force=false) {
+    oldUpdateHud(force);
+    const state=g(); if (!state?.player) return;
+    const hpBar=document.querySelector('.hp-bar');
+    if (hpBar) hpBar.style.display = state.player.hp >= state.player.maxHp ? 'none' : '';
+  };
+
+  // Canvas MOBS panel: two creature types with rarity, HP and contact-damage tooltip.
+  const oldDrawInventoryPanel = drawCanvasInventoryPanel;
+  drawCanvasInventoryPanel = function(type,w,h,compact) {
+    if (type !== 'mobs') return oldDrawInventoryPanel(type,w,h,compact);
+    const width=Math.min(w-16,compact?360:760), cols=compact?4:10, rows=Math.ceil(20/cols);
+    const cellW=(width-24-(cols-1)*5)/cols, cellH=46, height=Math.min(h-110,54+rows*(cellH+4));
+    const x=(w-width)/2, y=compact?Math.max(58,(h-height)/2):Math.max(92,h-height-95);
+    canvasPanel(x,y,width,height,'rgba(8,17,11,.98)','rgba(239,208,94,.52)',10);
+    canvasText('MOB COLLECTION',x+14,y+21,10,'#fff',900);
+    canvasText('HOVER FOR HP + DAMAGE',x+width-12,y+21,6.5,'#a9b8a3',800,'right');
+    canvasButton('×',x+width-32,y+4,24,24,'mobs-close',false,true,16);
+    let tip=null;
+    for(let tier=0;tier<10;tier++) for(let kind=0;kind<2;kind++) {
+      const index=tier*2+kind, row=Math.floor(index/cols), col=index%cols;
+      const cx=x+12+col*(cellW+5), cy=y+34+row*(cellH+4);
+      const rarity=RARITIES[tier], isM=kind===1;
+      const kills=isM?(game.mEnesKillCounts?.[tier]||0):(game.killCounts[tier]||0);
+      const key=(isM?'menes-':'bee-')+tier, hovered=canvasUi.hoverKey===key;
+      canvasPanel(cx,cy,cellW,cellH,hovered?'rgba(255,255,255,.12)':'rgba(255,255,255,.035)',kills?rarity.color:'rgba(180,200,170,.2)',5);
+      if(kills) {
+        if(isM) window.drawMEnesMob(ctx,cx+cellW/2,cy+18,Math.min(17,cellW*.22),{...rarity,isAggro:false,wobble:0,color:rarity.color,tierIndex:tier});
+        else drawBeeBody(ctx,cx+cellW/2,cy+18,Math.min(17,cellW*.22),rarity.color,1,false,0,tier>=6);
+      }
+      canvasText(kills?(isM?'M.ENES':'BEE'):'???',cx+cellW/2,cy+34,Math.max(4.5,Math.min(6,cellW*.09)),kills?rarity.color:'#82917e',900,'center');
+      canvasText(kills?`${kills}`:'',cx+cellW/2,cy+42,5.5,'#c7d5c1',700,'center');
+      uiHit('mob-item',cx,cy,cellW,cellH,{key,tierIndex:tier,mobType:isM?'menes':'bee'});
+      if(hovered) tip={rarity,cx,cy,isM};
+    }
+    if(tip) {
+      const tipW=170,tx=Math.max(6,Math.min(w-tipW-6,tip.cx+cellW/2-tipW/2)),ty=Math.max(55,Math.min(h-78,tip.cy-68));
+      drawCanvasTooltip(tx,ty,tipW,[
+        {text:tip.isM?'M.ENES':'BEE',color:'#fff'},
+        {text:`Rarity: ${tip.rarity.name}`,color:tip.rarity.color},
+        {text:`HP: ${numberFormat.format(tip.rarity.hp)}`,color:'#8de99b'},
+        {text:`Contact Damage: ${numberFormat.format(tip.isM?tierDamage[tip.rarity===undefined?0:RARITIES.indexOf(tip.rarity)]:tip.rarity.damage)}`,color:'#ff696f'}
+      ]);
+    }
+    return;
+  };
+
+  // The XP tree's slot section and controls sit under the HP branch.
+  function openTree() {
+    if (typeof window.__bladeOpenHpTree === 'function') window.__bladeOpenHpTree();
+  }
+
+  // Two responsive touch joysticks. Input detection uses touch/pointer capabilities, never viewport dimensions.
+  const hasTouchInput = () => (Number(navigator.maxTouchPoints)>0) ||
+    ('ontouchstart' in window) ||
+    !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  function createJoystick(id,label,side) {
+    const root=document.createElement('div'); root.className='blade-joystick '+side; root.id=id; root.setAttribute('aria-label',label);
+    root.innerHTML='<div class="blade-joystick-ring"></div><div class="blade-joystick-knob"></div><span>'+label+'</span>';
+    const gameRoot=document.querySelector('#game-screen'); if(gameRoot) gameRoot.appendChild(root);
+    const knob=root.querySelector('.blade-joystick-knob'), radius=43;
+    let activePointer=null;
+    const reset=()=>{
+      activePointer=null; knob.style.transform='translate(-50%,-50%)';
+      if(side==='left') window.__bladeMoveStick={x:0,y:0};
+      else {window.__bladeAttackStick={x:0,y:0}; pointer.down=false; pointer.active=false;}
+    };
+    const updateStick=(event)=>{
+      const rect=root.getBoundingClientRect(), cx=rect.left+rect.width/2, cy=rect.top+rect.height/2;
+      let dx=event.clientX-cx, dy=event.clientY-cy, dist=Math.hypot(dx,dy);
+      if(dist>radius){dx=dx/dist*radius;dy=dy/dist*radius;}
+      const x=dx/radius,y=dy/radius;
+      knob.style.transform=`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px))`;
+      if(side==='left') window.__bladeMoveStick={x,y};
+      else {
+        window.__bladeAttackStick={x,y};
+        pointer.active=Math.hypot(x,y)>.12;
+        pointer.down=pointer.active;
+        pointer.x=window.innerWidth/2+x*250;
+        pointer.y=window.innerHeight/2+y*250;
+      }
+    };
+    root.addEventListener('pointerdown',event=>{
+      event.preventDefault(); activePointer=event.pointerId; root.setPointerCapture(event.pointerId); updateStick(event);
+    });
+    root.addEventListener('pointermove',event=>{if(event.pointerId===activePointer){event.preventDefault();updateStick(event);}});
+    root.addEventListener('pointerup',event=>{if(event.pointerId===activePointer){event.preventDefault();reset();}});
+    root.addEventListener('pointercancel',reset);
+    return root;
+  }
+  function installTouchJoysticks() {
+    if(!hasTouchInput() || document.querySelector('.blade-joystick')) return;
+    window.__bladeTouchControls=true;
+    const style=document.createElement('style');
+    style.textContent=`
+      .blade-joystick{position:fixed;bottom:18px;width:126px;height:126px;z-index:45;touch-action:none;user-select:none;pointer-events:auto}
+      .blade-joystick.left{left:14px}.blade-joystick.right{right:14px}
+      .blade-joystick-ring{position:absolute;inset:5px;border-radius:50%;border:2px solid rgba(228,242,218,.58);background:rgba(8,17,11,.32);box-shadow:0 4px 18px rgba(0,0,0,.32)}
+      .blade-joystick-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;border-radius:50%;transform:translate(-50%,-50%);background:rgba(169,223,133,.68);border:2px solid rgba(245,255,235,.8);box-shadow:0 3px 12px rgba(0,0,0,.3)}
+      .blade-joystick span{position:absolute;left:0;right:0;bottom:-13px;text-align:center;color:#d9e9cf;font:900 9px Arial;letter-spacing:.08em;text-shadow:0 1px 4px #000}
+      @media(orientation:landscape){.blade-joystick{bottom:8px;width:112px;height:112px}}
+    `;
+    document.head.appendChild(style);
+    createJoystick('blade-move-joystick','MOVE','left');
+    createJoystick('blade-attack-joystick','ATTACK','right');
+  }
+  installTouchJoysticks();
+
+  // Shared-world snapshots are written only by the lease owner; all other players read the same monster state.
+  function applyWorldState(snapshot) {
+    const state=g(); if(!state || !snapshot || !Array.isArray(snapshot.monsters)) return;
+    state.monsters=snapshot.monsters.map(m=>({...m}));
+    state.droppedSwords=(snapshot.droppedSwords||[]).filter(d=>!d.id||!claimedDrops.has(d.id)).map(d=>({...d}));
+    if(Array.isArray(snapshot.spawnTimers)) state.spawnTimers=snapshot.spawnTimers.slice();
+    if(snapshot.specialTimers) state.specialTimers={...snapshot.specialTimers};
+    if(Number.isFinite(snapshot.superMythicRespawnTimer)) state.superMythicRespawnTimer=snapshot.superMythicRespawnTimer;
+    if(Number.isFinite(snapshot.elapsed)) state.elapsed=snapshot.elapsed;
+    lastSnapshotRevision=Number(snapshot.revision)||lastSnapshotRevision;
+  }
+  function worldSnapshot() {
+    const state=g(); if(!state) return null;
+    return {
+      monsters:state.monsters||[], droppedSwords:state.droppedSwords||[],
+      spawnTimers:state.spawnTimers||[], specialTimers:state.specialTimers||{},
+      superMythicRespawnTimer:state.superMythicRespawnTimer||90, elapsed:state.elapsed||0,
+      revision:Date.now()
+    };
+  }
+  async function sharedWorldTick() {
+    if(!networkClient || !g() || sharedBusy) return;
+    if(g().dead) {
+      if(window.__bladeWorldOwner) {
+        try { await networkClient.rpc('blade_release_world',{p_room_id:sharedRoom,p_client_id:sharedClientId}); }
+        catch(error) { console.warn('[BLADE.IO] Could not release the shared world after death:',error); }
+      }
+      window.__bladeWorldOwner=false; window.__bladeWorldMirror=false; wasOwner=false;
+      return;
+    }
+    sharedBusy = true;
+    const now=Date.now();
+    try {
+    if(now-lastClaimAt>2300) {
+      lastClaimAt=now;
+      try {
+        const result=await networkClient.rpc('blade_claim_world',{p_room_id:sharedRoom,p_client_id:sharedClientId,p_lease_seconds:8});
+        if(result.error) { console.warn('[BLADE.IO] Shared-world lease unavailable. Run supabase-setup.sql.',result.error.message); window.__bladeWorldOwner=false; window.__bladeWorldMirror=false; return; }
+        const data=result.data||{};
+        window.__bladeWorldOwner=!!data.owner;
+        window.__bladeWorldMirror=!window.__bladeWorldOwner;
+        if(window.__bladeWorldOwner!==wasOwner) {
+          lastOwnerStateLoaded=false;
+          wasOwner=window.__bladeWorldOwner;
+        }
+        if(data.state && Array.isArray(data.state.monsters) && !lastOwnerStateLoaded) {
+          applyWorldState(data.state); lastOwnerStateLoaded=true;
+        }
+      } catch(error) { console.warn('[BLADE.IO] Shared-world lease error:',error); window.__bladeWorldOwner=false; window.__bladeWorldMirror=false; }
+    }
+    if(window.__bladeWorldOwner) {
+      if(now-lastEventPollAt>420) {
+        lastEventPollAt=now;
+        try {
+          const eventsResult=await networkClient.rpc('blade_take_world_events',{p_room_id:sharedRoom,p_owner_id:sharedClientId});
+          if(!eventsResult.error) {
+            const events=Array.isArray(eventsResult.data) ? eventsResult.data : (eventsResult.data?.events || []);
+            for(const event of events) {
+              const payload=event.payload || {};
+              if(event.event_type==='mob-hit') {
+                const mob=g()?.monsters?.find(item=>item.id===payload.mobId);
+                if(mob) { mob.hp=Math.max(0,mob.hp-Math.max(0,Number(payload.damage)||0)); mob.hitFlash=.16; mob.lastHitBy=payload.playerId||event.client_id||null; }
+              } else if(event.event_type==='mob-pickup' && payload.dropId) {
+                const state=g(); if(state) state.droppedSwords=state.droppedSwords.filter(item=>item.id!==payload.dropId);
+              }
+            }
+          } else console.warn('[BLADE.IO] World event poll failed:',eventsResult.error.message);
+        } catch(error) { console.warn('[BLADE.IO] World event poll error:',error); }
+      }
+      if(now-lastPublishAt>750) {
+        lastPublishAt=now;
+        try {
+          const result=await networkClient.rpc('blade_publish_world',{
+            p_room_id:sharedRoom,p_client_id:sharedClientId,p_state:worldSnapshot()
+          });
+          if(result.error) console.warn('[BLADE.IO] Shared-world publish failed:',result.error.message);
+        } catch(error) { console.warn('[BLADE.IO] Shared-world publish error:',error); }
+      }
+    } else if(now-lastReadAt>700) {
+      lastReadAt=now;
+      try {
+        const result=await networkClient.rpc('blade_read_world',{p_room_id:sharedRoom});
+        if(!result.error && result.data?.state) applyWorldState(result.data.state);
+        else if(result.error) console.warn('[BLADE.IO] Shared-world read failed:',result.error.message);
+      } catch(error) { console.warn('[BLADE.IO] Shared-world read error:',error); }
+    }
+    } finally { sharedBusy = false; }
+  }
+  window.__bladeQueueWorldEvent = function(eventType, payload) {
+    if(!networkClient || !['mob-hit','mob-pickup'].includes(eventType)) return;
+    networkClient.rpc('blade_submit_world_event',{
+      p_room_id:sharedRoom,p_client_id:sharedClientId,p_event_type:eventType,p_payload:payload||{}
+    }).then(result=>{ if(result.error) console.warn('[BLADE.IO] Could not queue world event:',result.error.message); })
+      .catch(error=>console.warn('[BLADE.IO] Could not queue world event:',error));
+  };
+  function startSharedWorldLoop() {
+    if(sharedLoop) clearInterval(sharedLoop);
+    sharedLoop=setInterval(sharedWorldTick,350);
+    sharedWorldTick();
+  }
+  const previousConnectOnline = connectOnline;
+  connectOnline = function() {
+    window.__bladeWorldMirror=true;
+    previousConnectOnline();
+    if(!networkClient) window.__bladeWorldMirror=false;
+    startSharedWorldLoop();
+  };
+  const previousDisconnectOnline = disconnectOnline;
+  disconnectOnline = function() {
+    if(sharedLoop) clearInterval(sharedLoop); sharedLoop=0;
+    window.__bladeWorldMirror=false; window.__bladeWorldOwner=false;
+    wasOwner=false; lastOwnerStateLoaded=false; lastClaimAt=0; lastReadAt=0; lastPublishAt=0; lastEventPollAt=0;
+    previousDisconnectOnline();
+  };
+
+  // Drop IDs are assigned in the shared owner simulation before the snapshot is published.
+  // Source-side addLocalMonster and makeMonster wrappers cover new mobs; this covers legacy saved drops too.
+  const previousUpdateHud = updateHud;
+  updateHud = function(force=false) {
+    previousUpdateHud(force);
+    const state=g(); if(state?.droppedSwords) {
+      for(const drop of state.droppedSwords) if(!drop.id) drop.id=`drop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+  };
+
+  // New world reset makes the first shared owner seed the new monster population; player stats persist.
+  const previousStartGame = startGame;
+  startGame = function() {
+    if(nameInput.value.trim()) {
+      if(g()) persistGame();
+      wasOwner=false; lastOwnerStateLoaded=false; lastClaimAt=0; lastReadAt=0; lastPublishAt=0; lastEventPollAt=0;
+      window.__bladeWorldOwner=false; window.__bladeWorldMirror=true;
+      game=makeGame(nameInput.value.trim());
+    }
+    return previousStartGame();
+  };
+  const previousRestartAfterDeath = restartAfterDeath;
+  restartAfterDeath = function() {
+    const result=previousRestartAfterDeath();
+    if(networkClient) { window.__bladeWorldOwner=false; window.__bladeWorldMirror=true; lastClaimAt=0; }
+    const state=g();
+    if(state?.player) {
+      const spawn=chooseFreshSpawn(state.monsters);
+      state.player.x=spawn.x;state.player.y=spawn.y;state.player.hp=state.player.maxHp;
+      persistGame();
+    }
+    return result;
+  };
+
+  // Redraw the two weapon slots whenever the skill tree refreshes.
+  const baseUpdateHud = updateHud;
+  updateHud = function(force=false) {
+    baseUpdateHud(force);
+    try { drawWeaponSlot(); } catch (_) {}
+  };
+
+  // Do not expose mobile controls on non-touch PCs; on tablets/smartboards they are capability-detected.
+  const updateCanvas = drawCanvasHud;
+  drawCanvasHud = function() {
+    updateCanvas();
+    const state=g(); if(!state) return;
+  };
+
+  // Suppress the canvas arrows/attack circle whenever real analog joysticks are installed.
+  // The source draws those buttons from a separate branch; no screen-size assumptions are used here.
+  const canvasTouchFlag = () => !!window.__bladeTouchControls;
+
+  // Stable IDs for every newly generated pickup.
+  const priorRollDrop = rollBeeSwordDrop;
+  // The actual drop object is created in script.js; this wrapper's returned ID remains the shared loot key.
+  // If an old save still has id-less drops, updateHud above fills them before publication.
+
+  // Diagnostic only for online reconnects: this update deliberately does not alter the subscription logic.
+  console.info('[BLADE.IO] v1.0.0 feature layer loaded. Shared world sync uses Supabase SQL RPCs; Realtime reconnect code unchanged.');
 })();

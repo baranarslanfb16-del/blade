@@ -1,63 +1,53 @@
-# BLADE.IO v0.8.0 — Bee Stinger Skins, Crafting & Multiplayer Setup
+# BLADE.IO v1.0.0 — Shared World & Dual Weapon Update
 
-## What's new
-- Rebuilt all ten Bee Stinger weapon skins as visibly different silhouettes: banded bee abdomen, hooked/forked stinger tips, tier-specific wings, barbs, crystals, and rarity-color highlights. Common stays simple; higher rarities gain distinct fins, spikes, split stingers, and Eternal crystal details.
-- The exact same rarity-specific Bee Stinger drawing routine is used for ground drops, WEAPONS cards, the bottom equipment slot, the local player's hand, the craft preview, and remote players' hands.
-- Ground drops now appear as collectible-style item cards showing the large stinger sprite, “Bee Stinger” name, rarity, and stack count.
-- WEAPONS stacks show the matching rarity-specific weapon image, “Bee Stinger” name, rarity, and `Nx` count. The same exact skin is drawn on ground drops, inventory tiles, craft inputs/output, equipped slot, the local player's hand, and remote players' hands.
-- Dragging a weapon to the bottom slot equips one copy. If another weapon was equipped, it returns to WEAPONS. Dragging a weapon card onto another card reorders the inventory; matching copies are automatically merged into one stack by the loot system.
-- Added a five-input Bee Stinger crafting panel (`C` key or CRAFT button). Click a weapon stack to add one copy into the next empty slot; click an occupied input slot to return it. Craft requires five copies of the exact same Bee Stinger rarity.
-- Craft chances: Common→Unusual 64%, Unusual→Rare 32%, Rare→Epic 16%, Epic→Legendary 8%, Legendary→Mythic 4%, Mythic→Ultra 2%, Ultra→Super 1%, Super→Eternal 0.01%.
-- A successful craft consumes all five inputs and creates one next-rarity Stinger. A failed attempt loses 1–4 of the five inputs, matching the ordinary Florr.io-style crafting loss rule. Unique forging is not enabled yet; it will be a separate future feature tied to the special harmless forge mob.
-- WEAPONS uses a blue button, MOBS yellow, and CRAFT brown; button labels are white.
-- Pickup messages are no longer written in Garden Chat. Chat remains for player messages and special boss spawn announcements.
-- The player's equipped Bee Stinger skin is sent over the existing Supabase Realtime player-state message and drawn on other online players.
-- The local player's body drawing and Bee monster body drawing are preserved. Only the weapon item/weapon rendering has changed.
-- HP bar is green and passive regeneration restores 3 HP every 20 seconds, up to 100. The local health bar is hidden while full. XP does not increase max HP or damage.
+This package contains the actual game source files. The original player-body artwork and original Bee artwork are kept intact.
 
-## Crafting rules
-Only Bee Stinger weapons are craftable in the normal panel. Wooden Sword is not craftable. Super crafts to Eternal at the user's specified 0.01%. Unique will be created later through a separate special forge mechanic, not through the ordinary craft button.
+## What's in this update
 
-## Multiplayer setup (Supabase Realtime)
-The browser client already has a shared public room connection. To let two people see each other's character and currently equipped sword:
+- **M.Enes is a separate mob.** Bee mobs are never converted into M.Enes. M.Enes has a black-and-white Beşiktaş shirt, a round body, a moving tongue and an idle dance. It does not use the Bee's side-dash movement. Its HP matches the Bee at the same rarity; contact damage is Common 60, Unusual 120, Rare 300, Epic 400, Legendary 1,000, Mythic 3,000, Ultra 15,000, Super 30,000, Unique/Eternal 50,000.
+- **Obese Sword.** M.Enes drops a thick-bladed Obese Sword with a normal grip. Obese Swords are craftable into their next rarity. Existing Bee Stinger damage is reduced by 22% for balance, and craft recipes support rarity-tier weapon families with a valid progression.
+- **Shared mob world.** Players in the same configured room use one shared world owner. Monster positions, HP, spawns, deaths and dropped weapons are stored as shared snapshots. Mirror clients send hit/pickup events through Supabase SQL RPCs.
+- **Fresh player spawn.** Joining again selects a new safe position in the Common biome. Player progression, inventory and XP Tree upgrades remain saved; a fresh entry starts at full health using the upgraded max HP.
+- **Biome distribution.** Biome 1 is Common-only; biome 2 Unusual-only; biome 3 mixes Epic/Rare/Unusual; biome 4 is 90% Epic and 10% Legendary; biome 5 is 80% Legendary and 20% Mythic; biome 6 is Mythic-only; the enlarged Ultra biome has many Ultra mobs in its early field and a Super in its later field every 15 minutes. Eternal has a random 0–24 hour first-spawn timer and then a 24-hour interval. Unique is disabled.
+- **Touch controls.** Touch-capable phones, tablets and interactive smartboards receive separate analog MOVE and ATTACK joysticks. Detection uses touch/pointer capabilities, not a hard-coded screen resolution.
+- **Two weapon slots.** The second hand unlocks for 20 XP under a separate **LEGENDARY SLOT** branch. Each equipped weapon is drawn in its own hand and both weapon damages are added.
+- **XP Tree reset.** Reset refunds all XP spent on HP upgrades and the second slot, restores max HP to 100, refills health, locks slot 2 and returns its weapon to the inventory.
+- **Health display.** The entire HP bar is hidden while health is full. Saved HP upgrade tiers determine max HP when rejoining.
+- **Chat removed.** The chat panel and canvas chat area are removed from the visible game.
+- **XP TREE [X].** A red shortcut appears directly below CRAFT [C]. Press X to open the tree.
 
-1. Open https://supabase.com/dashboard and create a new project. You may need an adult to help with account or billing setup.
-2. In the Supabase project, open the **Connect** dialog, or go to **Settings → API Keys**, then copy the **Project URL** and **Publishable key**. Use the key beginning `sb_publishable_` when available. A legacy `anon` key also works during the transition.
-3. Open `config.js` in this project. Replace the two placeholders. In the current Supabase dashboard, the Project URL and Publishable key are available in the project **Connect** dialog or under **Settings → API Keys**:
+## Required Supabase setup for shared mobs
 
-```js
-window.BLADE_CONFIG = {
-  url: 'https://YOUR_PROJECT_REF.supabase.co',
-  publishableKey: 'YOUR_SUPABASE_PUBLISHABLE_KEY',
-  room: 'blade-public-world'
-};
-```
+The game already contains its Supabase project configuration in `config.js`. Do not replace it unless you are intentionally moving the game to another Supabase project. The existing map walls and original Bee/player artwork are preserved; the enlarged Ultra biome is the requested biome-size change.
 
-4. Save `config.js`, upload the project files to the root of the GitHub repository, and let Vercel redeploy.
-5. Open the deployed game in two separate browser profiles (for example, normal Chrome and an Incognito window), choose two different names, and press PLAY. Both should show `ONLINE`; each player and their currently equipped sword should appear to the other.
+1. Open the Supabase project dashboard.
+2. Open **SQL Editor** and create a new query.
+3. Paste the entire contents of `supabase-setup.sql` and press **Run** once.
+4. Deploy the files from this ZIP to the root of the GitHub repository connected to Vercel. Keep `config.js` with the other game files.
+5. Open the deployed game in two separate browser profiles and join the same room to test shared mobs.
 
-**Never paste a Supabase `service_role` or `sb_secret_` key into `config.js` or browser code.** Only the publishable key is designed for client-side use; access is still controlled by your project settings/RLS. No database table is needed for this simple Realtime room.
+The SQL creates the shared world-state and event tables plus narrowly scoped RPC functions. Direct table access is disabled with RLS; browser clients call the functions using the existing publishable key.
 
-### What multiplayer currently synchronizes
-- Player position, facing, name, and currently equipped sword ID.
-- Online presence and chat messages.
+### Important multiplayer limitation
 
-### What is not yet a shared authoritative world
-- Monster positions/HP, kill ownership, drops, inventory changes, crafting results, and damage are still client-local. This is a first visible-player multiplayer layer, not yet a cheat-resistant authoritative server. The next step is a server-side game simulation that validates movement, combat, drops, inventory, and admin commands.
+This is a cooperative browser-client world with a single elected snapshot owner. It synchronizes the world and relays hit/pickup events, but it is **not** a cheat-resistant authoritative game server: a determined client can still tamper with its own browser state or submit dishonest gameplay events. Production-grade competitive security would require a trusted server simulation.
 
-## Deploy
-Upload `index.html`, `style.css`, `script.js`, `config.js`, and `README.md` to the GitHub repository root. Vercel can redeploy from the connected repository.
+If the SQL has not been run successfully, shared mob state will not work; the game will still run locally.
 
-## Art preservation
-`drawBeeBody()` (Bee monster art) and the local player body/reflection/eye drawing remain unchanged. The Bee Stinger item has its own new weapon skin renderer, shared by inventory, drops, equipment slot, craft UI, and multiplayer avatar rendering.
+## Item crafting
 
-## v0.9.0 â€” Forest Awakening & XP Evolution
+Five identical items of the same supported rarity and weapon family are used for one craft attempt. The existing rarity progression and success probabilities are retained. Obese Sword uses its own family, so it crafts into the next Obese Sword rarity rather than changing into a Bee Stinger.
 
-- Added a BeÅŸiktaÅŸ fan mob variant with rarity-scaled contact damage and matching Bee-tier HP.
-- Added rarity-specific Obese Sword drops.
-- Added a linked permanent HP upgrade tree and legacy-level point calculation.
-- Reworked rarity colors, reduced ordinary mob spawn density, and replaced maze walls with pass-through forest trees.
-- Added a visible craft merge animation while retaining the existing RNG craft odds.
-- Removed the Garden Chat heading while keeping player messages available.
+## Online status diagnosis (not changed in this update)
 
-The original player and Bee body drawings are preserved.
+`1 ONLINE` includes the local player; with no other players, the count can therefore read 1. `RECONNECTING` is set when the Supabase Realtime channel reports `CHANNEL_ERROR`, `TIMED_OUT` or `CLOSED`. This can be caused by a transient network connection or a Supabase Realtime/project-side interruption. The Realtime subscription/reconnect logic has deliberately not been changed in this update. Shared-world SQL RPC polling is separate from the visible Realtime status.
+
+## Files
+
+- `index.html` — game page and script loading
+- `style.css` — layout and existing game styling
+- `script.js` — game engine, combat, rendering and player networking
+- `major-update.js` — BLADE.IO v1.0.0 feature layer
+- `config.js` — existing Supabase project configuration
+- `supabase-setup.sql` — one-time database setup
+- `vercel.json` — Vercel routing configuration
