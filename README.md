@@ -50,3 +50,14 @@ Upload `index.html`, `style.css`, `script.js`, `config.js`, and `README.md` to t
 
 ## Art preservation
 `drawBeeBody()` (Bee monster art) and the local player body/reflection/eye drawing remain unchanged. The Bee Stinger item has its own new weapon skin renderer, shared by inventory, drops, equipment slot, craft UI, and multiplayer avatar rendering.
+
+## v0.9.0 â€” Forest Awakening & XP Evolution
+
+- Added a BeÅŸiktaÅŸ fan mob variant with rarity-scaled contact damage and matching Bee-tier HP.
+- Added rarity-specific Obese Sword drops.
+- Added a linked permanent HP upgrade tree and legacy-level point calculation.
+- Reworked rarity colors, reduced ordinary mob spawn density, and replaced maze walls with pass-through forest trees.
+- Added a visible craft merge animation while retaining the existing RNG craft odds.
+- Removed the Garden Chat heading while keeping player messages available.
+
+The original player and Bee body drawings are preserved.

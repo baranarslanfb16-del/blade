@@ -2300,7 +2300,7 @@ function drawDroppedSwords(cameraX, cameraY) {
     ctx.shadowBlur = 0;
     ctx.save(); ctx.translate(point.x, point.y - 13); ctx.scale(pulse, pulse);
     drawSwordIconAt(ctx, 0, 0, 48, sword); ctx.restore();
-    canvasText('BEE STINGER', point.x, point.y + 22, 6.2, '#f7f7ee', 900, 'center');
+    canvasText(sword.name.toUpperCase(), point.x, point.y + 22, 6.2, '#f7f7ee', 900, 'center');
     canvasText(sword.rarity.toUpperCase(), point.x, point.y + 31, 5.8, sword.color, 900, 'center');
     if ((drop.count || 1) > 1) {
       ctx.fillStyle = '#fff'; roundedRect(ctx, point.x + 17, point.y - 25, 21, 12, 4); ctx.fill();
@@ -2614,7 +2614,7 @@ function drawCanvasInventoryPanel(type, w, h, compact) {
       drawSwordIconAt(ctx, cx + cellW / 2, cy + 31, Math.min(54, cellW * .68), sword);
       ctx.fillStyle = 'rgba(0,0,0,.76)'; roundedRect(ctx, cx + cellW - 29, cy + 3, 25, 13, 4); ctx.fill();
       canvasText(`${sword.count}x`, cx + cellW - 16.5, cy + 12.5, 7, '#fff', 900, 'center');
-      canvasText('BEE STINGER', cx + cellW / 2, cy + 66, 6.7, '#ffffff', 900, 'center');
+      canvasText(sword.name.toUpperCase(), cx + cellW / 2, cy + 66, 6.7, '#ffffff', 900, 'center');
       canvasText(sword.rarity.toUpperCase(), cx + cellW / 2, cy + 76, 6.2, sword.color, 900, 'center');
       uiHit('sword-item', cx, cy, cellW, 82, { swordId: sword.id, key: sword.id });
       if (hovered) swordTooltip = { sword, cx, cy, cellW };
@@ -2738,7 +2738,7 @@ function drawCanvasCraftPanel(w, h, compact) {
     canvasPanel(cx, cy, cardW, cardH, freeCount > 0 ? (hovered ? 'rgba(255,255,255,.13)' : 'rgba(255,255,255,.04)') : 'rgba(0,0,0,.24)', freeCount > 0 ? sword.color : 'rgba(150,150,150,.18)', 6);
     drawSwordIconAt(ctx, cx + 18, cy + 22, 39, sword);
     canvasText(`${freeCount}x`, cx + cardW - 5, cy + 12, 7, freeCount > 0 ? '#fff' : '#697166', 900, 'right');
-    canvasText('BEE STINGER', cx + cardW / 2, cy + 43, 5.6, '#fff', 900, 'center');
+    canvasText(sword.name.toUpperCase(), cx + cardW / 2, cy + 43, 5.6, '#fff', 900, 'center');
     canvasText(sword.rarity.toUpperCase(), cx + cardW / 2, cy + 51, 5.4, sword.color, 900, 'center');
     uiHit('craft-add', cx, cy, cardW, cardH, { swordId: sword.id, key: `craft-add-${sword.id}` });
   });
