@@ -9,12 +9,12 @@
     '#a7aaa3', '#79d45e', '#65a9f3', '#b57ce8', '#f2a64f',
     '#ec637c', '#f5df63', '#ef79c9', '#54e0d0', '#d7d0ff'
   ];
-  const fanDamage = [60, 120, 300, 400, 1000, 3000, 15000, 30000, 50000, 50000];
+  const fanDamage = RARITIES.map(rarity => Math.max(1, Math.round(Number(rarity.damage) * 1.15)));
   const obeseSwordDamage = [11, 16, 22, 55, 320, 2200, 4200, 8500, 11500, 22000];
   const hpValues = [100, 200, 450, 1000, 1900, 3000, 10000, 30000, 37000, 100000];
   const hpTotalCosts = [0, 2, 7, 15, 20, 30, 40, 52, 60, 99];
   const hpStepCosts = hpTotalCosts.map((cost, index) => index ? cost - hpTotalCosts[index - 1] : 0);
-  const zoneCaps = [22, 22, 24, 24, 24, 28, 44];
+  const zoneCaps = [22, 22, 24, 30, 48, 54, 60];
   const original = {};
 
   function pointsForLevel(level) {
@@ -38,8 +38,8 @@
   for (const sword of BEE_SWORDS) { sword.color = rarityColors[sword.tierIndex]; sword.damage = Math.round(sword.damage * 0.78); }
 
   // Preserve the existing world geometry and collision walls.
-  ZONE_INITIAL_COUNTS.splice(0, ZONE_INITIAL_COUNTS.length, 6, 6, 5, 5, 4, 4, 3, 0, 0, 0);
-  ZONE_SPAWN_INTERVALS.splice(0, ZONE_SPAWN_INTERVALS.length, 4.5, 5.0, 5.5, 5.8, 6.4, 6.8, 2.7, 999, 999, 999);
+  ZONE_INITIAL_COUNTS.splice(0, ZONE_INITIAL_COUNTS.length, 8, 8, 10, 12, 20, 24, 26, 0, 0, 0);
+  ZONE_SPAWN_INTERVALS.splice(0, ZONE_SPAWN_INTERVALS.length, 4.5, 5.0, 5.5, 5.8, 1.3, 1.0, 0.8, 999, 999, 999);
 
   // New weapon definitions: one stack per rarity, earned from the matching Beşiktaş fan.
   const OBESE_SWORDS = RARITIES.map((rarity, tierIndex) => ({
@@ -60,7 +60,7 @@
 
   function markAsFan(monster) {
     if (!monster) return monster;
-    const tier = Math.max(0, Math.min(2, Number(monster.tierIndex) || 0));
+    const tier = Math.max(0, Math.min(9, Number(monster.tierIndex) || 0));
     monster.tierIndex = tier;
     monster.isFatFan = true;
     monster.isMEnes = true;
@@ -578,8 +578,8 @@
   // This feature layer is a separate closure; reuse the palette applied by the first layer.
   const rarityColors = RARITIES.map(rarity => rarity.color);
   const g = () => (typeof game !== 'undefined' ? game : null);
-  const tierDamage = [60, 120, 300, 400, 1000, 3000, 15000, 30000, 50000, 50000];
-  const zoneCapsLocal = [22,22,24,24,24,28,44];
+  const tierDamage = RARITIES.map(rarity => Math.max(1, Math.round(Number(rarity.damage) * 1.15)));
+  const zoneCapsLocal = [22,22,24,30,48,54,60];
   const sharedRoom = (window.BLADE_CONFIG && window.BLADE_CONFIG.room) || 'blade-public-world';
   const sharedClientId = `${profileId}:${(window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
   let sharedLoop = 0;
@@ -619,8 +619,8 @@
   RARITIES[6].boss = false;
   RARITIES[7].interval = 900;
   RARITIES[9].interval = 86400;
-  ZONE_INITIAL_COUNTS.splice(0, ZONE_INITIAL_COUNTS.length, 8, 8, 10, 10, 10, 12, 28, 0, 0, 0);
-  ZONE_SPAWN_INTERVALS.splice(0, ZONE_SPAWN_INTERVALS.length, 4.5, 5.0, 5.5, 5.8, 6.4, 6.8, 2.7, 999, 999, 999);
+  ZONE_INITIAL_COUNTS.splice(0, ZONE_INITIAL_COUNTS.length, 8, 8, 10, 12, 20, 24, 26, 0, 0, 0);
+  ZONE_SPAWN_INTERVALS.splice(0, ZONE_SPAWN_INTERVALS.length, 4.5, 5.0, 5.5, 5.8, 1.3, 1.0, 0.8, 999, 999, 999);
   /* Zone caps are enforced locally below. */
 
   // Keep the many ordinary Ultra mobs in the early Ultra field; the Super spawn is reserved for the rear field.
@@ -654,7 +654,7 @@
 
   function makeMEnes(mob) {
     if (!mob) return mob;
-    const tier = Math.max(0, Math.min(2, Number(mob.tierIndex) || 0));
+    const tier = Math.max(0, Math.min(9, Number(mob.tierIndex) || 0));
     mob.tierIndex = tier;
     mob.speed = RARITIES[tier].speed * 0.82;
     mob.isMEnes = true;
@@ -672,18 +672,24 @@
     return mob;
   }
 
-  // M.Enes has an independent spawn clock and independent positions across the whole map.
-  // It never replaces a Bee and never inherits a Bee rarity above Rare.
-  function findMEnesSpawnPoint(state) {
-    const zones = Array.from({ length: ZONES.length }, (_, index) => index)
-      .sort(() => Math.random() - 0.5);
+  // M.Enes has its own spawn clock. Its rarity is selected from the same table
+  // as Bees in the corresponding biome, not randomly assigned from Common-Rare.
+  function findMEnesSpawnPoint(state, forcedTier = null, forcedZone = null) {
+    const zones = forcedZone == null
+      ? Array.from({ length: 7 }, (_, index) => index).sort(() => Math.random() - 0.5)
+      : [forcedZone];
     for (const zoneIndex of zones) {
       const zone = ZONES[zoneIndex];
-      for (let attempt = 0; attempt < 110; attempt++) {
-        const tierIndex = Math.random() < 0.34 ? 0 : (Math.random() < 0.52 ? 1 : 2);
+      if (!zone) continue;
+      for (let attempt = 0; attempt < 150; attempt++) {
+        const provisionalTier = forcedTier == null ? 0 : forcedTier;
+        const provisionalRadius = RARITIES[provisionalTier]?.size || RARITIES[0].size;
+        const x = zone.left + provisionalRadius + 100 + Math.random() * Math.max(1, zone.width - 2 * (provisionalRadius + 100));
+        let y = zone.top + provisionalRadius + 100 + Math.random() * Math.max(1, zone.height - 2 * (provisionalRadius + 100));
+        if (forcedTier === 7 && forcedZone === 6) y = zone.top + zone.height * 0.62 + Math.random() * zone.height * 0.28;
+        const tierIndex = forcedTier == null ? chooseTierForZone(zoneIndex, x, y) : forcedTier;
+        if (tierIndex == null || !RARITIES[tierIndex]) continue;
         const radius = RARITIES[tierIndex].size;
-        const x = zone.left + radius + 100 + Math.random() * Math.max(1, zone.width - 2 * (radius + 100));
-        const y = zone.top + radius + 100 + Math.random() * Math.max(1, zone.height - 2 * (radius + 100));
         if (!isWalkable(x, y, radius)) continue;
         if (state.player && Math.hypot(x - state.player.x, y - state.player.y) < 420 + radius) continue;
         // Keep M.Enes visually separate from nearby Bees and other M.Enes.
@@ -693,9 +699,9 @@
     }
     return null;
   }
-  function spawnMEnes(state) {
-    if (!state || (state.monsters || []).filter(m => m.isMEnes).length >= 18) return null;
-    const point = findMEnesSpawnPoint(state);
+  function spawnMEnes(state, forcedTier = null, forcedZone = null) {
+    if (!state || (state.monsters || []).filter(m => m.isMEnes).length >= 38) return null;
+    const point = findMEnesSpawnPoint(state, forcedTier, forcedZone);
     if (!point) return null;
     const mob = makeMonster(point.tierIndex, point.x, point.y, false, point.zoneIndex);
     if (!mob) return null;
@@ -722,7 +728,7 @@
     const state = previousMakeGame(playerName);
     if (!state || !state.player) return state;
     // World starts fresh locally; after Supabase setup the elected owner loads the shared world row.
-    state.monsters = makeInitialMonsters().filter(monster => !monster.isMEnes || Number(monster.tierIndex) <= 2);
+    state.monsters = makeInitialMonsters();
     state.droppedSwords = [];
     state.spawnTimers = ZONE_SPAWN_INTERVALS.slice();
     state.specialTimers = { 6: 999999, 7: 900, 8: 999999, 9: Math.floor(Math.random() * 86400) };
@@ -743,9 +749,10 @@
     const spawn = chooseFreshSpawn(state.monsters);
     state.player.x = spawn.x; state.player.y = spawn.y;
     // Three initial M.Enes spawn independently in separated map areas.
-    state.mEnesSpawnTimer = 7.5;
+    state.mEnesSpawnTimer = 3.5;
+    state.mEnesUniqueTimer = 480 + Math.random() * 240;
     state.sharedKillEvents = Array.isArray(saved?.sharedKillEvents) ? saved.sharedKillEvents.slice(-100) : [];
-    for (let i = 0; i < 3; i++) spawnMEnes(state);
+    for (let i = 0; i < 8; i++) spawnMEnes(state);
     for (const mob of state.monsters) {
       if (!mob.id) mob.id = `mob-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       if (mob.isMEnes || mob.isFatFan) makeMEnes(mob);
@@ -783,10 +790,13 @@
       const boss = makeMonster(7, point.x, point.y, true, 6);
       if (!boss) return;
       state.monsters.push(boss);
+      spawnMEnes(state,7,6);
       addChat('SUPER BEE HAS SPAWNED IN THE ULTRA BIOME!', 'boss');
       return boss;
     }
-    return previousSpawnBoss(tierIndex);
+    const boss = previousSpawnBoss(tierIndex);
+    if (tierIndex === 9 && boss) spawnMEnes(state,9,9);
+    return boss;
   };
 
   // Stable drop IDs let the world owner atomically remove a collected pickup from future snapshots.
@@ -923,14 +933,10 @@
 
   // Double equipment: selected slot receives the next inventory click; each hand is drawn separately.
   function ensureSecondSlotButton() {
-    const first = document.querySelector('#weapon-slot');
-    if (!first || document.querySelector('#weapon-slot-2')) return document.querySelector('#weapon-slot-2');
-    const second = document.createElement('button');
-    second.id = 'weapon-slot-2'; second.className = 'weapon-slot';
-    second.type = 'button'; second.innerHTML = '<canvas width="64" height="64" aria-hidden="true"></canvas><span class="weapon-slot-key">2</span>';
-    second.setAttribute('aria-label', 'Second weapon slot. Unlock it in XP Tree.');
-    first.insertAdjacentElement('afterend', second);
-    return second;
+    // Slot 2 is already drawn by drawCanvasHud. Remove the extra DOM copy,
+    // which was revealed after unlocking and caused two visible slot-2 icons.
+    document.querySelectorAll('#weapon-slot-2').forEach(button => button.remove());
+    return null;
   }
   const secondSlotButton = ensureSecondSlotButton();
   function openWeaponInventory() {
@@ -963,6 +969,7 @@
     if(hit?.id==='weapon-slot-2' && state) {
       if(Number(state.player.weaponSlotTier)<1) { openTree(); return; }
       state.selectedWeaponSlot=2;
+      if(state.equippedSword2Id) { unequipSword(); return; }
       drawWeaponSlot();
       openWeaponInventory();
       return;
@@ -1002,20 +1009,16 @@
   const previousDrawWeaponSlot = drawWeaponSlot;
   drawWeaponSlot = function() {
     previousDrawWeaponSlot();
-    const state = g(); const button = ensureSecondSlotButton();
-    if (!state || !button) return;
-    const unlocked = Number(state.player.weaponSlotTier) >= 1;
-    button.classList.toggle('visible', unlocked);
-    button.classList.toggle('selected', Number(state.selectedWeaponSlot) === 2);
-    const id = state.equippedSword2Id;
-    const sword = id ? getSwordDefinition(id) : null;
-    button.classList.toggle('has-weapon', !!sword);
-    button.style.setProperty('--rarity-color', sword?.color || 'transparent');
-    button.style.borderColor = sword?.color || (Number(state.selectedWeaponSlot) === 2 ? '#c49ae9' : '');
-    button.title = sword ? `${sword.name} · ${sword.damage} damage · Slot 2` : 'Select slot 2, then choose a weapon';
-    const icon = button.querySelector('canvas')?.getContext('2d');
-    if (icon) { icon.clearRect(0,0,64,64); if (sword) drawSwordIconAt(icon,32,32,56,sword); }
-    if (weaponSlot) weaponSlot.classList.toggle('selected', Number(state.selectedWeaponSlot) === 1);
+    const state = g();
+    if (!state) return;
+    ensureSecondSlotButton();
+    const secondUnlocked = Number(state.player.weaponSlotTier) >= 1;
+    // Once the paired canvas slots are visible, hide the centered legacy HTML slot
+    // so it cannot sit over the second hand/slot.
+    if (weaponSlot) {
+      weaponSlot.style.display = secondUnlocked ? 'none' : '';
+      weaponSlot.classList.toggle('selected', !secondUnlocked && Number(state.selectedWeaponSlot) === 1);
+    }
   };
 
   const previousDrawPlayer = drawPlayer;
@@ -1104,7 +1107,7 @@
       mobsGrid.append(group);
     };
     renderGroup('BEES',[0,1,2,3,4,5,6,7],'bee');
-    renderGroup('MUHAMMED ENES',[0,1,2],'menes');
+    renderGroup('MUHAMMED ENES',[0,1,2,3,4,5,6,7,8,9],'menes');
   };
 
 
@@ -1183,13 +1186,14 @@
 
   function drawMobCollectionPanel(w,h,compact) {
     const width=Math.min(w-16,compact?390:790);
-    const beeTiers=[0,1,2,3,4,5,6,7], enesTiers=[0,1,2];
-    const beeCols=compact?4:8, enesCols=compact?3:3;
-    const beeRows=Math.ceil(beeTiers.length/beeCols), cardW=(width-24-(beeCols-1)*5)/beeCols;
+    const beeTiers=[0,1,2,3,4,5,6,7], enesTiers=[0,1,2,3,4,5,6,7,8,9];
+    const beeCols=compact?4:8, enesCols=compact?4:8;
+    const beeRows=Math.ceil(beeTiers.length/beeCols), enesRows=Math.ceil(enesTiers.length/enesCols);
+    const cardW=(width-24-(beeCols-1)*5)/beeCols;
     const cardH=62, rowStep=66;
     const beeHeadingY=39, beeTop=54;
     const enesHeadingY=beeTop+beeRows*rowStep+7, enesTop=enesHeadingY+15;
-    const height=Math.min(h-64,enesTop+cardH+13);
+    const height=Math.min(h-64,enesTop+(enesRows-1)*rowStep+cardH+13);
     const x=(w-width)/2, y=Math.max(32,(h-height)/2);
     canvasPanel(x,y,width,height,'rgba(8,17,11,.985)','rgba(239,208,94,.58)',10);
     canvasText('MOB COLLECTION',x+14,y+22,11,'#fff',900);
@@ -1218,7 +1222,10 @@
     });
     canvasText('MUHAMMED ENES',x+13,y+enesHeadingY,7.5,'#f3f5ec',900);
     const enesW=(width-24-(enesCols-1)*5)/enesCols;
-    enesTiers.forEach((tierIndex,index)=>drawTile(tierIndex,'menes',x+12+index*(enesW+5),y+enesTop,enesW));
+    enesTiers.forEach((tierIndex,index)=>{
+      const col=index%enesCols,row=Math.floor(index/enesCols);
+      drawTile(tierIndex,'menes',x+12+col*(enesW+5),y+enesTop+row*rowStep,enesW);
+    });
     if(tooltip) {
       const damage=tooltip.mobType==='menes'?tierDamage[tooltip.tierIndex]:tooltip.rarity.damage;
       const tipW=172,tx=Math.max(6,Math.min(w-tipW-6,tooltip.cx+tooltip.cw/2-tipW/2));
@@ -1340,20 +1347,19 @@
   // Shared-world snapshots are written only by the lease owner; all other players read the same monster state.
   function applyWorldState(snapshot) {
     const state=g(); if(!state || !snapshot || !Array.isArray(snapshot.monsters)) return;
-    state.monsters=snapshot.monsters
-      .filter(m => !m.isMEnes || Number(m.tierIndex) <= 2)
-      .map(m=>({...m}));
+    state.monsters=snapshot.monsters.map(m=>({...m}));
     state.droppedSwords=(snapshot.droppedSwords||[]).filter(d=>!d.id||!claimedDrops.has(d.id)).map(d=>({...d}));
     if(Array.isArray(snapshot.spawnTimers)) state.spawnTimers=snapshot.spawnTimers.slice();
     if(snapshot.specialTimers) state.specialTimers={...snapshot.specialTimers};
     if(Number.isFinite(snapshot.mEnesSpawnTimer)) state.mEnesSpawnTimer=snapshot.mEnesSpawnTimer;
+    if(Number.isFinite(snapshot.mEnesUniqueTimer)) state.mEnesUniqueTimer=snapshot.mEnesUniqueTimer;
     if(Array.isArray(snapshot.sharedKillEvents)) {
       state.sharedKillEvents=snapshot.sharedKillEvents.slice(-100);
       state.mEnesKillCounts=state.mEnesKillCounts||{};
       let receivedNewKill=false;
       for(const event of snapshot.sharedKillEvents) {
         if(event?.mobType!=='menes' || event.killerId!==profileId || !event.id || seenMEnesKillEvents.has(event.id)) continue;
-        const tier=Math.max(0,Math.min(2,Number(event.tierIndex)||0));
+        const tier=Math.max(0,Math.min(9,Number(event.tierIndex)||0));
         state.mEnesKillCounts[tier]=(state.mEnesKillCounts[tier]||0)+1;
         window.__bladeMarkKillEventSeen(event.id); receivedNewKill=true;
       }
@@ -1369,7 +1375,7 @@
       monsters:state.monsters||[], droppedSwords:state.droppedSwords||[],
       spawnTimers:state.spawnTimers||[], specialTimers:state.specialTimers||{},
       superMythicRespawnTimer:state.superMythicRespawnTimer||90, elapsed:state.elapsed||0,
-      mEnesSpawnTimer:state.mEnesSpawnTimer||7.5, sharedKillEvents:state.sharedKillEvents||[],
+      mEnesSpawnTimer:state.mEnesSpawnTimer||3.5, mEnesUniqueTimer:state.mEnesUniqueTimer||480, sharedKillEvents:state.sharedKillEvents||[],
       revision:Date.now()
     };
   }
@@ -1508,10 +1514,15 @@
     baseMobUpdate(dt);
     const state=g();
     if(!state || state.dead || window.__bladeWorldMirror) return;
-    state.mEnesSpawnTimer=(Number(state.mEnesSpawnTimer)||7.5)-dt;
+    state.mEnesSpawnTimer=(Number(state.mEnesSpawnTimer)||3.5)-dt;
     if(state.mEnesSpawnTimer<=0) {
       spawnMEnes(state);
-      state.mEnesSpawnTimer=7.5+Math.random()*3.5;
+      state.mEnesSpawnTimer=3.5+Math.random()*2.0;
+    }
+    state.mEnesUniqueTimer=(Number(state.mEnesUniqueTimer)||480)-dt;
+    if(state.mEnesUniqueTimer<=0) {
+      spawnMEnes(state,8,8);
+      state.mEnesUniqueTimer=480+Math.random()*240;
     }
   };
 

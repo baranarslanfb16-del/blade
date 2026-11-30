@@ -1298,8 +1298,8 @@ function findZoneSpawnPoint(zoneIndex, tierIndex, existing = [], player = null, 
 }
 
 function addLocalMonster(zoneIndex, initial = false, forcedTier = null) {
-  const MAX_MONSTERS = 220;
-  const MAX_PER_ZONE = 34;
+  const MAX_MONSTERS = 300;
+  const MAX_PER_ZONE = 60;
   if (!game || game.monsters.length >= MAX_MONSTERS) return null;
   if (game.monsters.filter(monster => monster.zoneIndex === zoneIndex).length >= MAX_PER_ZONE) return null;
   const zone = ZONES[zoneIndex];
@@ -1564,7 +1564,7 @@ function update(dt) {
   player.swing = Math.max(0, player.swing - dt);
   player.hitFlash = Math.max(0, player.hitFlash - dt);
   player.regenTimer = (player.regenTimer || 0) + dt;
-  if (player.regenTimer >= 20) { player.regenTimer %= 20; if (player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 3); }
+  if (player.regenTimer >= 5) { player.regenTimer %= 5; if (player.hp < player.maxHp) player.hp = Math.min(player.maxHp, player.hp + 3); }
   player.invulnerable = Math.max(0, player.invulnerable - dt);
 
   let mx = 0;
