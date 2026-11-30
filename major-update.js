@@ -575,6 +575,8 @@
 /* v1.0.0 full feature layer */
 (() => {
   'use strict';
+  // This feature layer is a separate closure; reuse the palette applied by the first layer.
+  const rarityColors = RARITIES.map(rarity => rarity.color);
   const g = () => (typeof game !== 'undefined' ? game : null);
   const tierDamage = [60, 120, 300, 400, 1000, 3000, 15000, 30000, 50000, 50000];
   const zoneCapsLocal = [22,22,24,24,24,28,44];
