@@ -56,7 +56,7 @@ const ZONE_HEIGHT = 1800;
 const WORLD = { left: -4500, right: 4500, top: -1500, bottom: 2460 };
 const WORLD_WIDTH = WORLD.right - WORLD.left;
 const WORLD_HEIGHT = WORLD.bottom - WORLD.top;
-const MAP_VERSION = 'garden-earth-labyrinth-v073';
+const MAP_VERSION = 'garden-earth-open-biomes-v101';
 const numberFormat = new Intl.NumberFormat('en-US');
 
 // Large continuous biomes arranged as a serpentine path. These are areas, not separate chambers.
@@ -73,7 +73,7 @@ const ZONES = [
   { name: 'Eternal', color: '#d7d0ff', ground: '#47784a', left: -4500, top: 300, width: ZONE_WIDTH, height: ZONE_HEIGHT, x: -3600, y: 1200 }
 ];
 
-// Physical maze walls. Their ends stay open so every biome remains connected and traversable.
+// Biome walls preserve the connected world path; internal maze blocks are removed in this build.
 const INTERNAL_MAZE_WALLS = ZONES.flatMap((zone, index) => {
   const l = zone.left, t = zone.top;
   // A broad, connected labyrinth in every biome. Openings alternate so players
@@ -150,7 +150,9 @@ for (let column = 1; column < 5; column++) {
 }
 // Only Legendary connects to Mythic across the middle seam.
 makeHorizontalDivider(300, WORLD.left, WORLD.right, 3600, 980);
-const MAZE_WALLS = [...INTERNAL_MAZE_WALLS, ...BIOME_DIVIDER_WALLS];
+// Only the biome-separator walls remain solid. The smaller maze blocks inside
+// each biome are intentionally removed so the open fields stay traversable.
+const MAZE_WALLS = [...BIOME_DIVIDER_WALLS];
 
 // Spatial hash for static maze walls. Collision and line-of-sight checks inspect only nearby cells.
 const WALL_GRID_SIZE = 640;
@@ -1629,7 +1631,8 @@ function update(dt) {
     const dx = player.x - monster.x;
     const dy = player.y - monster.y;
     const distance = Math.hypot(dx, dy) || .001;
-    monster.wobble += dt * 2.2;
+    monster.wobble += dt * (monster.isMEnes ? 1.45 : 2.2);
+    if (monster.isMEnes) monster.walkPhase = (Number(monster.walkPhase) || 0) + dt * (monster.isAggro ? 7.4 : 2.4);
     monster.hitFlash = Math.max(0, monster.hitFlash - dt);
     monster.attackCooldown = Math.max(0, monster.attackCooldown - dt);
     monster.wanderTimer -= dt;
@@ -1678,7 +1681,10 @@ function update(dt) {
     if (Math.hypot(moveX, moveY) > .01) monster.facing = Math.atan2(moveY, moveX);
 
     if (distance > player.radius + monster.radius + 4) {
-      const speedFactor = monster.dashTimer > 0 ? 4.8 : (monster.isAggro ? 1.12 : .3);
+      // M.Enes walks across the ground instead of using the Bee's quick gliding pace.
+      const speedFactor = monster.isMEnes
+        ? (monster.isAggro ? .78 : .22)
+        : (monster.dashTimer > 0 ? 4.8 : (monster.isAggro ? 1.12 : .3));
       const nextX = monster.x + moveX * monster.speed * speedFactor * dt;
       const nextY = monster.y + moveY * monster.speed * speedFactor * dt;
       if (isWalkable(nextX, nextY, monster.radius)) {
@@ -1711,7 +1717,18 @@ function update(dt) {
       game.kills += 1;
       if (monster.isMEnes) {
         game.mEnesKillCounts = game.mEnesKillCounts || {};
-        game.mEnesKillCounts[monster.tierIndex] = (game.mEnesKillCounts[monster.tierIndex] || 0) + 1;
+        const killerId = monster.lastHitBy || profileId;
+        const killEventId = `menes-kill-${monster.id || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+        game.sharedKillEvents = Array.isArray(game.sharedKillEvents) ? game.sharedKillEvents : [];
+        game.sharedKillEvents.push({
+          id: killEventId, mobType: 'menes', tierIndex: monster.tierIndex,
+          killerId, at: Date.now()
+        });
+        if (game.sharedKillEvents.length > 100) game.sharedKillEvents.shift();
+        if (killerId === profileId) {
+          game.mEnesKillCounts[monster.tierIndex] = (game.mEnesKillCounts[monster.tierIndex] || 0) + 1;
+          window.__bladeMarkKillEventSeen?.(killEventId);
+        }
       } else {
         game.killCounts[monster.tierIndex] = (game.killCounts[monster.tierIndex] || 0) + 1;
       }
@@ -2237,9 +2254,11 @@ function drawRemotePlayer(remote, cameraX, cameraY) {
     ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.restore();
   };
-  drawRemoteHandWeapon(remoteSword, remote.facing || 0, 10, 0);
-  const remoteSecondSword = getSwordDefinition(remote.equippedSword2Id);
-  drawRemoteHandWeapon(remoteSecondSword, (remote.facing || 0) - .62, -5, 13);
+  // Remote players also show one weapon in each hand, with mirrored hand positions.
+  const remoteFacing=remote.facing||0;
+  drawRemoteHandWeapon(remoteSword,remoteFacing-.23,7,-11);
+  const remoteSecondSword=getSwordDefinition(remote.equippedSword2Id);
+  drawRemoteHandWeapon(remoteSecondSword,remoteFacing+.23,7,11);
   ctx.restore();
   ctx.save();
   ctx.textAlign = 'center';
@@ -2521,8 +2540,11 @@ function drawCanvasHud() {
   canvasText(`${Math.round(smoothedFps || 0)} FPS · ${Math.round(currentFrameMs)} MS`, w - 10, 59, compact ? 7 : 8, '#b7c9b0', 800, 'right');
 
   const equipped = getSwordDefinition(game.equippedSwordId);
+  const equippedSecond = getSwordDefinition(game.equippedSword2Id);
+  const secondSlotUnlocked = Number(game.player.weaponSlotTier) >= 1;
   const slotSize = compact ? 58 : 68;
-  const slotX = Math.round(w / 2 - slotSize / 2);
+  const pairWidth = secondSlotUnlocked ? slotSize * 2 + 9 : slotSize;
+  const slotX = Math.round(w / 2 - pairWidth / 2);
   const slotY = h - slotSize - (compact ? 10 : 13);
 
   if (compact) {
@@ -2584,12 +2606,21 @@ function drawCanvasHud() {
     canvasText('GARDEN', mapX + frame / 2, mapY + mapSize + 15, 7, '#b3c8aa', 900, 'center');
   }
 
-  canvasPanel(slotX, slotY, slotSize, slotSize,
-    canvasUi.hoverKey === 'weapon-slot' || (canvasUi.drag && canvasUi.drag.moved) ? 'rgba(33,66,39,.97)' : 'rgba(9,18,12,.90)',
-    canvasUi.pressedKey === 'weapon-slot' ? '#ffffff' : (equipped ? equipped.color : 'rgba(190,207,185,.52)'), 10);
-  if (equipped) drawSwordIconAt(ctx, slotX + slotSize / 2, slotY + slotSize / 2, slotSize * .72, equipped);
-  canvasText('1', slotX + 7, slotY + 12, 8, '#8da18a', 900);
-  uiHit('weapon-slot', slotX, slotY, slotSize, slotSize);
+  const drawWeaponSlotButton = (id, x, key, sword, selected) => {
+    const border = canvasUi.pressedKey === id ? '#ffffff' :
+      (sword?.color || (selected ? '#d9c0ff' : 'rgba(190,207,185,.52)'));
+    canvasPanel(x, slotY, slotSize, slotSize,
+      canvasUi.hoverKey === id || (canvasUi.drag && canvasUi.drag.moved)
+        ? 'rgba(33,66,39,.97)' : 'rgba(9,18,12,.90)',
+      border, 10);
+    if (sword) drawSwordIconAt(ctx, x + slotSize / 2, slotY + slotSize / 2, slotSize * .72, sword);
+    canvasText(key, x + 7, slotY + 12, 8, '#c7d5c1', 900);
+    uiHit(id, x, slotY, slotSize, slotSize);
+  };
+  drawWeaponSlotButton('weapon-slot', slotX, '1', equipped, Number(game.selectedWeaponSlot) === 1);
+  if (secondSlotUnlocked) {
+    drawWeaponSlotButton('weapon-slot-2', slotX + slotSize + 9, '2', equippedSecond, Number(game.selectedWeaponSlot) === 2);
+  }
 
 
   if (!swordsPanel.hidden) drawCanvasInventoryPanel('swords', w, h, compact);
@@ -2979,7 +3010,18 @@ window.addEventListener('keydown', (event) => {
   if (key === 'z' && game && !game.dead && !event.repeat) { toggleInventory('swords'); return; }
   if (key === 'v' && game && !game.dead && !event.repeat) { toggleInventory('mobs'); return; }
   if (key === 'c' && game && !game.dead && !event.repeat) { toggleInventory('craft'); return; }
-  if (key === '1' && game && !game.dead && !event.repeat) { weaponSlot.click(); return; }
+  if (key === '1' && game && !game.dead && !event.repeat) {
+    game.selectedWeaponSlot = 1;
+    weaponSlot.click();
+    return;
+  }
+  if (key === '2' && game && !game.dead && !event.repeat && Number(game.player.weaponSlotTier) >= 1) {
+    game.selectedWeaponSlot = 2;
+    drawWeaponSlot();
+    swordsPanel.hidden = false;
+    renderInventory();
+    return;
+  }
   keys.add(key);
   if (key === ' ' && game && !game.dead && !event.repeat) attack();
 });

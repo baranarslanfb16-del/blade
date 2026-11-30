@@ -51,3 +51,13 @@ Five identical items of the same supported rarity and weapon family are used for
 - `config.js` — existing Supabase project configuration
 - `supabase-setup.sql` — one-time database setup
 - `vercel.json` — Vercel routing configuration
+
+
+## v1.0.1 — Focused fixes
+
+- Removed internal maze obstacles while keeping biome-divider walls.
+- M.Enes now spawns independently across the map as Common, Unusual, or Rare; Bee spawns remain separate.
+- Fixed mobile startup mutation-loop behavior and kept touch joysticks capability-detected.
+- Fixed separate left/right weapon rendering and simultaneous combined damage.
+- Split Bee and M.Enes collection sections, persisted M.Enes kill discoveries, restored the craft merge effect, and added rarity-sorted weapon scrolling.
+- Kept the existing rarity color palette and left the Realtime reconnect behavior unchanged.

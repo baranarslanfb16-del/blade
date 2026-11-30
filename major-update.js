@@ -1,4 +1,4 @@
-/* BLADE.IO v1.0.0 Major Update layer
+/* BLADE.IO v1.0.1 Focused Fix layer
  * Loaded after script.js. Keeps the original player and Bee artwork intact.
  */
 (() => {
@@ -60,7 +60,8 @@
 
   function markAsFan(monster) {
     if (!monster) return monster;
-    const tier = Math.max(0, Math.min(9, Number(monster.tierIndex) || 0));
+    const tier = Math.max(0, Math.min(2, Number(monster.tierIndex) || 0));
+    monster.tierIndex = tier;
     monster.isFatFan = true;
     monster.isMEnes = true;
     monster.kind = 'M.Enes';
@@ -172,10 +173,14 @@
   function drawBesiktasFan(context, x, y, size, fan) {
     const s = Math.max(12, size);
     const time = Number(fan.wobble) || 0;
+    const walk = Number(fan.walkPhase) || time * 1.8;
     const dancing = !fan.isAggro;
-    const bob = Math.sin(time * (dancing ? 6 : 2.8)) * s * (dancing ? 0.075 : 0.025);
-    const sway = dancing ? Math.sin(time * 5.2) * 0.16 : Math.sin(time * 2.4) * 0.035;
-    const kick = dancing ? Math.sin(time * 6) * 0.22 : 0;
+    const step = fan.isAggro ? Math.sin(walk) : 0;
+    const bob = dancing
+      ? Math.sin(time * 6) * s * 0.045
+      : Math.abs(Math.sin(walk)) * s * 0.012;
+    const sway = dancing ? Math.sin(time * 5.2) * 0.16 : Math.sin(walk) * 0.025;
+    const kick = dancing ? Math.sin(time * 6) * 0.22 : step * 0.42;
     context.save();
     context.translate(x, y + bob);
     context.rotate((fan.facing || 0) * 0.10 + sway);
@@ -186,12 +191,13 @@
     context.beginPath(); context.moveTo(-s * .24, s * .48); context.lineTo(-s * .31 + kick * s * .22, s * .73); context.stroke();
     context.beginPath(); context.moveTo(s * .22, s * .48); context.lineTo(s * .30 - kick * s * .22, s * .73); context.stroke();
     context.fillStyle = '#f2f2ed';
-    context.beginPath(); context.ellipse(-s * .33 + kick * s * .22, s * .75, s * .20, s * .095, 0, 0, Math.PI * 2); context.fill();
-    context.beginPath(); context.ellipse(s * .32 - kick * s * .22, s * .75, s * .20, s * .095, 0, 0, Math.PI * 2); context.fill();
-    // Arms waving during the idle dance.
+    context.beginPath(); context.ellipse(-s * .33 + kick * s * .22, s * .75, s * .20, s * .095, step * .12, 0, Math.PI * 2); context.fill();
+    context.beginPath(); context.ellipse(s * .32 - kick * s * .22, s * .75, s * .20, s * .095, -step * .12, 0, Math.PI * 2); context.fill();
+    // Arms swing with the walking rhythm; when idle they wave during the dance.
     context.strokeStyle = '#d99d72'; context.lineWidth = Math.max(3, s * .17);
-    context.beginPath(); context.moveTo(-s * .42, -s * .02); context.quadraticCurveTo(-s * .72, -s * (.24 + Math.sin(time * 5) * .12), -s * .67, s * .28); context.stroke();
-    context.beginPath(); context.moveTo(s * .42, -s * .02); context.quadraticCurveTo(s * .72, -s * (.24 + Math.sin(time * 5 + 1) * .12), s * .67, s * .28); context.stroke();
+    const armSwing = dancing ? Math.sin(time * 5) * .12 : step * .18;
+    context.beginPath(); context.moveTo(-s * .42, -s * .02); context.quadraticCurveTo(-s * .72, -s * (.24 + armSwing), -s * .67, s * .28); context.stroke();
+    context.beginPath(); context.moveTo(s * .42, -s * .02); context.quadraticCurveTo(s * .72, -s * (.24 - armSwing), s * .67, s * .28); context.stroke();
     // White shirt silhouette and huge belly.
     context.fillStyle = fan.hitFlash > 0 ? '#ffffff' : '#e8e7e2';
     context.strokeStyle = '#181818'; context.lineWidth = Math.max(1.5, s * .045);
@@ -302,7 +308,8 @@
     const chat = document.querySelector('.game-chat');
     if (chat) chat.remove();
     const text = document.querySelector('#game-tip');
-    if (text) text.textContent = 'WASD: MOVE · CLICK / SPACE: ATTACK · Z: WEAPONS · V: MOBS · X: XP TREE';
+    const tipText = 'WASD: MOVE · CLICK / SPACE: ATTACK · Z: WEAPONS · V: MOBS · X: XP TREE';
+    if (text && text.textContent !== tipText) text.textContent = tipText;
   };
   removeChatTitle();
 
@@ -546,7 +553,7 @@
   // Tiny visual version marker in the Major Updates panel.
   const updatesList = document.querySelector('#major-updates-list');
   if (updatesList) {
-    updatesList.innerHTML = `<article class="major-update-card" style="padding:14px;margin:8px 0;border:1px solid rgba(169,223,133,.32);border-radius:12px;background:rgba(18,38,23,.72)"><small style="color:#a9df85;font-weight:900;letter-spacing:.12em">V1.0.0 · MAJOR UPDATE</small><h3 style="margin:7px 0;color:#f2f6ed">Shared World & Dual Weapon Combat</h3><p style="margin:5px 0;color:#c8d8c2;font-size:13px;line-height:1.55">Separate M.Enes mob and Obese Sword, shared monster world, biome spawn overhaul, dual joysticks, craftable weapon families, Legendary Slot and XP Tree reset.</p></article>`;
+    updatesList.innerHTML = `<article class="major-update-card" style="padding:14px;margin:8px 0;border:1px solid rgba(169,223,133,.32);border-radius:12px;background:rgba(18,38,23,.72)"><small style="color:#a9df85;font-weight:900;letter-spacing:.12em">V1.0.1 · BUG FIXES</small><h3 style="margin:7px 0;color:#f2f6ed">Mobile, Mob & Weapon Fixes</h3><p style="margin:5px 0;color:#c8d8c2;font-size:13px;line-height:1.55">Open biome paths, independent M.Enes spawns, separated collection sections, saved M.Enes discoveries, dual-hand weapons, restored craft effects and scrollable rarity-sorted weapons.</p></article>`;
   }
 
   // Canvas labels use current sword names instead of hard-coded Bee Stinger wording.
@@ -557,12 +564,10 @@
   });
 
   // Re-apply title cleanup after the game shell becomes visible.
-  const chatObserver = new MutationObserver(removeChatTitle);
-  const gameShell = document.querySelector('#game-screen');
-  if (gameShell) chatObserver.observe(gameShell, { attributes: true, attributeFilter: ['hidden'], childList: true, subtree: true });
-
+  // The chat node is removed once above. Do not observe its parent subtree:
+  // rewriting the tip text from an observer callback caused an endless mutation loop on phones.
   updateCollectionColors();
-  console.info('[BLADE.IO] v1.0.0 base feature layer loaded.');
+  console.info('[BLADE.IO] v1.0.1 base feature layer loaded.');
 })();
 
 
@@ -582,6 +587,13 @@
   let lastSnapshotRevision = -1;
   let lastEventPollAt = 0;
   const claimedDrops = new Set();
+  const savedAtBoot = readSavedGame();
+  const seenMEnesKillEvents = new Set(Array.isArray(savedAtBoot?.mEnesSeenKillEventIds) ? savedAtBoot.mEnesSeenKillEventIds : []);
+  window.__bladeMarkKillEventSeen = function(id) {
+    if (!id) return;
+    seenMEnesKillEvents.add(String(id));
+    while (seenMEnesKillEvents.size > 300) seenMEnesKillEvents.delete(seenMEnesKillEvents.values().next().value);
+  };
   window.__bladeWorldMirror = false;
   window.__bladeWorldOwner = false;
   window.__bladeMoveStick = { x: 0, y: 0 };
@@ -640,7 +652,9 @@
 
   function makeMEnes(mob) {
     if (!mob) return mob;
-    const tier = Math.max(0, Math.min(9, Number(mob.tierIndex) || 0));
+    const tier = Math.max(0, Math.min(2, Number(mob.tierIndex) || 0));
+    mob.tierIndex = tier;
+    mob.speed = RARITIES[tier].speed * 0.82;
     mob.isMEnes = true;
     mob.isFatFan = true;
     mob.kind = 'M.Enes';
@@ -653,6 +667,37 @@
     mob.radius = RARITIES[tier].size;
     mob.dashTimer = 0; mob.dashCooldown = 99999;
     mob.fanDanceSeed = Math.random() * Math.PI * 2;
+    return mob;
+  }
+
+  // M.Enes has an independent spawn clock and independent positions across the whole map.
+  // It never replaces a Bee and never inherits a Bee rarity above Rare.
+  function findMEnesSpawnPoint(state) {
+    const zones = Array.from({ length: ZONES.length }, (_, index) => index)
+      .sort(() => Math.random() - 0.5);
+    for (const zoneIndex of zones) {
+      const zone = ZONES[zoneIndex];
+      for (let attempt = 0; attempt < 110; attempt++) {
+        const tierIndex = Math.random() < 0.34 ? 0 : (Math.random() < 0.52 ? 1 : 2);
+        const radius = RARITIES[tierIndex].size;
+        const x = zone.left + radius + 100 + Math.random() * Math.max(1, zone.width - 2 * (radius + 100));
+        const y = zone.top + radius + 100 + Math.random() * Math.max(1, zone.height - 2 * (radius + 100));
+        if (!isWalkable(x, y, radius)) continue;
+        if (state.player && Math.hypot(x - state.player.x, y - state.player.y) < 420 + radius) continue;
+        // Keep M.Enes visually separate from nearby Bees and other M.Enes.
+        if ((state.monsters || []).some(other => Math.hypot(x - other.x, y - other.y) < Math.max(280, radius + (other.radius || 18) + 180))) continue;
+        return { x, y, tierIndex, zoneIndex };
+      }
+    }
+    return null;
+  }
+  function spawnMEnes(state) {
+    if (!state || (state.monsters || []).filter(m => m.isMEnes).length >= 18) return null;
+    const point = findMEnesSpawnPoint(state);
+    if (!point) return null;
+    const mob = makeMonster(point.tierIndex, point.x, point.y, false, point.zoneIndex);
+    if (!mob) return null;
+    state.monsters.push(makeMEnes(mob));
     return mob;
   }
 
@@ -675,7 +720,7 @@
     const state = previousMakeGame(playerName);
     if (!state || !state.player) return state;
     // World starts fresh locally; after Supabase setup the elected owner loads the shared world row.
-    state.monsters = makeInitialMonsters();
+    state.monsters = makeInitialMonsters().filter(monster => !monster.isMEnes || Number(monster.tierIndex) <= 2);
     state.droppedSwords = [];
     state.spawnTimers = ZONE_SPAWN_INTERVALS.slice();
     state.specialTimers = { 6: 999999, 7: 900, 8: 999999, 9: Math.floor(Math.random() * 86400) };
@@ -695,15 +740,10 @@
     state.player.hp = state.player.maxHp;
     const spawn = chooseFreshSpawn(state.monsters);
     state.player.x = spawn.x; state.player.y = spawn.y;
-    // Start with distinct M.Enes mobs in addition to Bees, never in place of them.
-    for (let i = 0; i < 2; i++) {
-      const zoneIndex = i;
-      const point = findZoneSpawnPoint(zoneIndex, null, state.monsters, state.player, false);
-      if (point) {
-        const enes = makeMonster(point.tierIndex, point.x, point.y, false, zoneIndex);
-        if (enes) state.monsters.push(makeMEnes(enes));
-      }
-    }
+    // Three initial M.Enes spawn independently in separated map areas.
+    state.mEnesSpawnTimer = 7.5;
+    state.sharedKillEvents = Array.isArray(saved?.sharedKillEvents) ? saved.sharedKillEvents.slice(-100) : [];
+    for (let i = 0; i < 3; i++) spawnMEnes(state);
     for (const mob of state.monsters) {
       if (!mob.id) mob.id = `mob-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       if (mob.isMEnes || mob.isFatFan) makeMEnes(mob);
@@ -711,21 +751,10 @@
     return state;
   };
 
-  // Add M.Enes as a new spawn. A Bee remains a Bee and retains the original Bee drawing.
+  // Bees spawn only as Bees. M.Enes uses its own timer below.
   const previousAddLocalMonster = addLocalMonster;
   addLocalMonster = function(zoneIndex, initial = false, forcedTier = null) {
-    const state = g();
-    const before = state?.monsters?.length || 0;
-    const mob = previousAddLocalMonster(zoneIndex, initial, forcedTier);
-    if (mob && zoneIndex <= 6 && state && Math.random() < 0.24 &&
-        state.monsters.filter(m => m.zoneIndex === zoneIndex && !m.isBoss).length < (zoneCapsLocal[zoneIndex] || 20)) {
-      const point = findZoneSpawnPoint(zoneIndex, mob.tierIndex, state.monsters, state.player, false);
-      if (point) {
-        const enes = makeMonster(mob.tierIndex, point.x, point.y, false, zoneIndex);
-        if (enes) state.monsters.push(makeMEnes(enes));
-      }
-    }
-    return mob;
+    return previousAddLocalMonster(zoneIndex, initial, forcedTier);
   };
 
   // Unique never spawns. Super appears every 15 minutes in the later part of the Ultra biome.
@@ -777,6 +806,7 @@
       const saved = raw ? JSON.parse(raw) : {};
       saved.equippedSword2Id = state.equippedSword2Id || null;
       saved.mEnesKillCounts = state.mEnesKillCounts || {};
+      saved.mEnesSeenKillEventIds = Array.from(seenMEnesKillEvents).slice(-300);
       saved.player = { ...(saved.player || state.player), weaponSlotTier: Number(state.player.weaponSlotTier) || 0 };
       localStorage.setItem(SAVE_KEY, JSON.stringify(saved));
     } catch (err) { console.warn('BLADE.IO save extension failed:', err); }
@@ -863,6 +893,32 @@
     renderInventory(); persistGame();
   };
 
+  // The original merge-orb visual is preserved around the expanded recipe handler.
+  const craftFxOverlay=document.createElement('div');
+  craftFxOverlay.className='blade-craft-fx';
+  craftFxOverlay.innerHTML='<div class="blade-craft-orbs"><b></b><b></b><b></b><b></b><b></b></div><div class="blade-craft-label">MERGING WEAPONS...</div>';
+  document.body.appendChild(craftFxOverlay);
+  const resolveCraft=attemptBeeStingerCraft;
+  let craftAnimationRunning=false;
+  attemptBeeStingerCraft=function() {
+    if(craftAnimationRunning) return;
+    const recipe=getCraftRecipe();
+    const stack=recipe&&g()?game.inventory.find(item=>item.id===recipe.inputId):null;
+    if(!recipe || !stack || stack.count<5) return resolveCraft();
+    craftAnimationRunning=true;
+    craftFxOverlay.classList.remove('fail');
+    craftFxOverlay.querySelector('.blade-craft-label').textContent='MERGING WEAPONS...';
+    craftFxOverlay.classList.add('show');
+    window.setTimeout(()=>{
+      resolveCraft();
+      const success=String(canvasUi.craftNotice||'').startsWith('SUCCESS');
+      craftFxOverlay.classList.toggle('fail',!success);
+      craftFxOverlay.querySelector('.blade-craft-label').textContent=success?'✦ CRAFT SUCCESS ✦':'CRAFT FAILED';
+      if(success && g()) burst(game.player.x,game.player.y,'#b8ff8c',32);
+      window.setTimeout(()=>{craftFxOverlay.classList.remove('show','fail');craftAnimationRunning=false;},850);
+    },950);
+  };
+
   // Double equipment: selected slot receives the next inventory click; each hand is drawn separately.
   function ensureSecondSlotButton() {
     const first = document.querySelector('#weapon-slot');
@@ -900,7 +956,15 @@
 
   const previousDispatchCanvasAction = dispatchCanvasUiAction;
   dispatchCanvasUiAction = function(hit) {
-    if (hit?.id === 'weapon-slot' && g()) g().selectedWeaponSlot = 1;
+    const state=g();
+    if(hit?.id==='weapon-slot' && state) state.selectedWeaponSlot=1;
+    if(hit?.id==='weapon-slot-2' && state) {
+      if(Number(state.player.weaponSlotTier)<1) { openTree(); return; }
+      state.selectedWeaponSlot=2;
+      drawWeaponSlot();
+      openWeaponInventory();
+      return;
+    }
     return previousDispatchCanvasAction(hit);
   };
 
@@ -954,57 +1018,93 @@
 
   const previousDrawPlayer = drawPlayer;
   drawPlayer = function(cameraX, cameraY) {
-    const state = g();
-    if (state?.equippedSword2Id) {
-      const point = worldToScreen(state.player.x, state.player.y, cameraX, cameraY);
-      const sword = getSwordDefinition(state.equippedSword2Id);
-      if (sword) {
-        ctx.save(); ctx.translate(point.x, point.y); ctx.rotate(state.player.facing - 0.62); ctx.translate(-5, 13);
-        if (sword.type === 'bee-stinger') drawBeeStingerSwordLocal(ctx, 51, sword);
-        else if (sword.type === 'obese-sword') window.drawObeseSwordLocal(ctx, 51, sword);
-        else { ctx.strokeStyle = sword.color || '#d8d1bc'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-10,0); ctx.lineTo(34,0); ctx.stroke(); }
-        ctx.fillStyle = '#dfb18e'; ctx.beginPath(); ctx.arc(-3,0,5,0,Math.PI*2); ctx.fill();
-        ctx.restore();
+    const state=g();
+    if(!state?.player) return previousDrawPlayer(cameraX,cameraY);
+    const firstId=state.equippedSwordId, secondId=state.equippedSword2Id;
+    if(!firstId && !secondId) return previousDrawPlayer(cameraX,cameraY);
+
+    // Draw the untouched original avatar once, with its one-sword layer temporarily hidden.
+    state.equippedSwordId=null;
+    state.equippedSword2Id=null;
+    previousDrawPlayer(cameraX,cameraY);
+    state.equippedSwordId=firstId;
+    state.equippedSword2Id=secondId;
+
+    const point=worldToScreen(state.player.x,state.player.y,cameraX,cameraY);
+    const player=state.player;
+    const hit=player.hitFlash>0;
+    const swingDuration=player.swingDuration||.23;
+    const progress=player.swing>0 ? 1-player.swing/swingDuration : 1;
+    const sweep=player.swing>0 ? -.72+progress*1.44 : 0;
+    const drawHandWeapon=(id,handSide)=>{
+      const sword=id?getSwordDefinition(id):null;
+      if(!sword) return;
+      // The hands stay on opposite sides; their blades sweep in opposite directions.
+      const sideSweep=handSide<0 ? -sweep : sweep;
+      const baseAngle=player.facing+(handSide<0?-.23:.23)+sideSweep;
+      ctx.save(); ctx.translate(point.x,point.y); ctx.rotate(baseAngle); ctx.translate(7,handSide*11);
+      if(player.swing>0) {
+        ctx.strokeStyle=`rgba(247,255,235,${Math.min(1,player.swing/.22)})`;
+        ctx.lineWidth=4; ctx.lineCap='round'; ctx.beginPath();
+        if(handSide<0) ctx.arc(0,0,52,-1.08,.12);
+        else ctx.arc(0,0,52,-.12,1.08);
+        ctx.stroke();
       }
-    }
-    previousDrawPlayer(cameraX, cameraY);
+      if(sword.type==='bee-stinger') drawBeeStingerSwordLocal(ctx,53,sword);
+      else if(sword.type==='obese-sword' && window.drawObeseSwordLocal) window.drawObeseSwordLocal(ctx,53,sword);
+      else {
+        ctx.lineCap='round'; ctx.strokeStyle='#9b6b3d'; ctx.lineWidth=5;
+        ctx.beginPath(); ctx.moveTo(-7,0); ctx.lineTo(35,0); ctx.stroke();
+        ctx.fillStyle='#d8d1bc'; ctx.beginPath(); ctx.moveTo(35,-5); ctx.lineTo(51,0); ctx.lineTo(35,5); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle='#ead7a8'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(7,-10); ctx.lineTo(7,10); ctx.stroke();
+      }
+      const hand=ctx.createRadialGradient(-1,-3,1,0,0,7);
+      hand.addColorStop(0,hit?'#fff':'#e8f4d9'); hand.addColorStop(.72,hit?'#eee':'#8bc6a7'); hand.addColorStop(1,hit?'#ccc':'#376d5e');
+      ctx.fillStyle=hand; ctx.strokeStyle=hit?'#fff':'#d7f4df'; ctx.lineWidth=1.4;
+      ctx.beginPath(); ctx.arc(0,0,6.5,0,Math.PI*2); ctx.fill(); ctx.stroke(); ctx.restore();
+    };
+    drawHandWeapon(firstId,-1);
+    drawHandWeapon(secondId,1);
   };
+
 
   // Make the mob discovery panel contain both independent creatures and hover stats.
   renderMobCollection = function() {
-    if (!g()) return;
+    if(!g()) return;
     mobsGrid.replaceChildren();
-    for (const tierIndex of MOB_COLLECTION_TIERS) {
-      const rarity = RARITIES[tierIndex];
-      const beeKills = game.killCounts[tierIndex] || 0;
-      const enesKills = game.mEnesKillCounts?.[tierIndex] || 0;
-      const entries = [
-        { label: `${rarity.name} Bee`, type: 'bee', kills: beeKills },
-        { label: `${rarity.name} M.Enes`, type: 'menes', kills: enesKills }
-      ];
-      for (const entry of entries) {
-        const tile = document.createElement('div');
-        tile.className = 'mob-collection-item';
-        tile.style.setProperty('--rarity-color', rarity.color);
-        tile.title = `${entry.label} · HP ${numberFormat.format(rarity.hp)} · Contact damage ${numberFormat.format(entry.type === 'menes' ? tierDamage[tierIndex] : rarity.damage)}`;
-        tile.setAttribute('aria-label', tile.title);
-        const icon = document.createElement('canvas'); icon.width=72; icon.height=72;
-        const c = icon.getContext('2d');
-        if (entry.kills > 0) {
-          if (entry.type === 'menes') window.drawMEnesMob(c,36,38,25,{...rarity,isAggro:false,wobble:0,color:rarity.color,tierIndex});
-          else drawBeeBody(c,36,34,25,rarity.color,1,false,0,tierIndex>=6);
-        } else {
-          c.globalAlpha=.18;
-          if (entry.type === 'menes') window.drawMEnesMob(c,36,38,25,{...rarity,isAggro:false,wobble:0,color:rarity.color,tierIndex});
-          else drawBeeBody(c,36,34,25,rarity.color,1,false,0,tierIndex>=6);
-          c.globalAlpha=1;
-        }
-        const label=document.createElement('strong'); label.textContent=entry.kills>0?entry.label:'???';
-        const count=document.createElement('small'); count.textContent=entry.kills>0?`${entry.kills} defeated`:'Not discovered';
-        tile.append(icon,label,count); mobsGrid.append(tile);
+    mobsGrid.style.display='grid';
+    mobsGrid.style.gridTemplateColumns='repeat(4,minmax(0,1fr))';
+    const renderGroup=(title,tiers,mobType)=>{
+      const group=document.createElement('section');
+      group.className='mob-collection-group';
+      group.style.gridColumn='1 / -1';
+      group.style.display='grid'; group.style.gridTemplateColumns='repeat(4,minmax(0,1fr))'; group.style.gap='7px';
+      const heading=document.createElement('strong');
+      heading.textContent=title; heading.style.gridColumn='1 / -1'; heading.style.textAlign='left';
+      heading.style.padding='5px 2px 1px'; heading.style.color='#edf5e9'; heading.style.fontSize='9px'; heading.style.letterSpacing='1px';
+      group.append(heading);
+      for(const tierIndex of tiers) {
+        const rarity=RARITIES[tierIndex];
+        const kills=mobType==='menes'?(game.mEnesKillCounts?.[tierIndex]||0):(game.killCounts[tierIndex]||0);
+        const tile=document.createElement('div'); tile.className='mob-collection-item';
+        tile.style.setProperty('--rarity-color',rarityColors[tierIndex]);
+        const damage=mobType==='menes'?tierDamage[tierIndex]:rarity.damage;
+        tile.title=`${mobType==='menes'?'Muhammed Enes':'Bee'} · ${rarity.name} · HP ${numberFormat.format(rarity.hp)} · Contact Damage ${numberFormat.format(damage)}`;
+        const icon=document.createElement('canvas'); icon.width=72; icon.height=72;
+        const c=icon.getContext('2d'); c.globalAlpha=kills?1:.22;
+        if(mobType==='menes') window.drawMEnesMob(c,36,38,25,{...rarity,isAggro:false,wobble:0,color:rarityColors[tierIndex],tierIndex});
+        else drawBeeBody(c,36,34,25,rarityColors[tierIndex],1,false,0,tierIndex>=6);
+        c.globalAlpha=1;
+        const label=document.createElement('strong'); label.textContent=kills?rarity.name:'???';
+        const count=document.createElement('small'); count.textContent=kills?`${kills} defeated`:'Not discovered';
+        tile.append(icon,label,count); group.append(tile);
       }
-    }
+      mobsGrid.append(group);
+    };
+    renderGroup('BEES',[0,1,2,3,4,5,6,7],'bee');
+    renderGroup('MUHAMMED ENES',[0,1,2],'menes');
   };
+
 
   // Full HP bars disappear completely when health is full.
   const oldUpdateHud = updateHud;
@@ -1015,45 +1115,164 @@
     if (hpBar) hpBar.style.display = state.player.hp >= state.player.maxHp ? 'none' : '';
   };
 
-  // Canvas MOBS panel: two creature types with rarity, HP and contact-damage tooltip.
-  const oldDrawInventoryPanel = drawCanvasInventoryPanel;
-  drawCanvasInventoryPanel = function(type,w,h,compact) {
-    if (type !== 'mobs') return oldDrawInventoryPanel(type,w,h,compact);
-    const width=Math.min(w-16,compact?360:760), cols=compact?4:10, rows=Math.ceil(20/cols);
-    const cellW=(width-24-(cols-1)*5)/cols, cellH=46, height=Math.min(h-110,54+rows*(cellH+4));
-    const x=(w-width)/2, y=compact?Math.max(58,(h-height)/2):Math.max(92,h-height-95);
-    canvasPanel(x,y,width,height,'rgba(8,17,11,.98)','rgba(239,208,94,.52)',10);
-    canvasText('MOB COLLECTION',x+14,y+21,10,'#fff',900);
-    canvasText('HOVER FOR HP + DAMAGE',x+width-12,y+21,6.5,'#a9b8a3',800,'right');
-    canvasButton('×',x+width-32,y+4,24,24,'mobs-close',false,true,16);
-    let tip=null;
-    for(let tier=0;tier<10;tier++) for(let kind=0;kind<2;kind++) {
-      const index=tier*2+kind, row=Math.floor(index/cols), col=index%cols;
-      const cx=x+12+col*(cellW+5), cy=y+34+row*(cellH+4);
-      const rarity=RARITIES[tier], isM=kind===1;
-      const kills=isM?(game.mEnesKillCounts?.[tier]||0):(game.killCounts[tier]||0);
-      const key=(isM?'menes-':'bee-')+tier, hovered=canvasUi.hoverKey===key;
-      canvasPanel(cx,cy,cellW,cellH,hovered?'rgba(255,255,255,.12)':'rgba(255,255,255,.035)',kills?rarity.color:'rgba(180,200,170,.2)',5);
-      if(kills) {
-        if(isM) window.drawMEnesMob(ctx,cx+cellW/2,cy+18,Math.min(17,cellW*.22),{...rarity,isAggro:false,wobble:0,color:rarity.color,tierIndex:tier});
-        else drawBeeBody(ctx,cx+cellW/2,cy+18,Math.min(17,cellW*.22),rarity.color,1,false,0,tier>=6);
-      }
-      canvasText(kills?(isM?'M.ENES':'BEE'):'???',cx+cellW/2,cy+34,Math.max(4.5,Math.min(6,cellW*.09)),kills?rarity.color:'#82917e',900,'center');
-      canvasText(kills?`${kills}`:'',cx+cellW/2,cy+42,5.5,'#c7d5c1',700,'center');
-      uiHit('mob-item',cx,cy,cellW,cellH,{key,tierIndex:tier,mobType:isM?'menes':'bee'});
-      if(hovered) tip={rarity,cx,cy,isM};
+  // Inventory panels: weapons scroll through every stack, highest rarity first.
+  let weaponPanelBounds=null;
+  let weaponScrollGesture=null;
+  function drawWeaponInventoryPanel(w,h,compact) {
+    const available=(g()?.inventory||[]).filter(item=>Number(item.count)>0).slice().sort((a,b)=>
+      (Number(b.tierIndex)||0)-(Number(a.tierIndex)||0) || String(a.name).localeCompare(String(b.name)));
+    const width=Math.min(w-20,compact?390:540);
+    const height=Math.max(210,Math.min(h-72,compact?430:470));
+    const x=(w-width)/2, y=Math.max(36,(h-height)/2);
+    const cols=compact?3:4, gap=6, cellH=78, rowStep=85;
+    const cellW=(width-28-gap*(cols-1))/cols;
+    const listTop=y+42, listBottom=y+height-13, listHeight=listBottom-listTop;
+    const visibleRows=Math.max(1,Math.floor((listHeight+4)/rowStep));
+    const totalRows=Math.max(1,Math.ceil(available.length/cols));
+    const maxScroll=Math.max(0,totalRows-visibleRows);
+    canvasUi.weaponScrollRows=Math.max(0,Math.min(maxScroll,Number(canvasUi.weaponScrollRows)||0));
+    weaponPanelBounds={x,y,width,height,listTop,listBottom,maxScroll,rowStep,visibleRows};
+    canvasPanel(x,y,width,height,'rgba(8,17,11,.985)','rgba(104,180,244,.68)',10);
+    canvasText('⚔  WEAPONS',x+14,y+23,11,'#fff',900);
+    canvasText('RARITY: HIGHEST TO LOWEST',x+width-42,y+22,7,'#a9b8a3',800,'right');
+    uiHit('panel-block',x+2,y+30,width-4,height-32,{key:'swords-panel'});
+    canvasButton('×',x+width-32,y+5,24,24,'swords-close',false,true,16);
+    if(!available.length) {
+      canvasText(g()?.equippedSwordId?'Your weapon is equipped in the first slot.':'No weapons in your inventory.',x+14,y+88,9,'#9bac96',600);
+      return;
     }
-    if(tip) {
-      const tipW=170,tx=Math.max(6,Math.min(w-tipW-6,tip.cx+cellW/2-tipW/2)),ty=Math.max(55,Math.min(h-78,tip.cy-68));
-      drawCanvasTooltip(tx,ty,tipW,[
-        {text:tip.isM?'M.ENES':'BEE',color:'#fff'},
-        {text:`Rarity: ${tip.rarity.name}`,color:tip.rarity.color},
-        {text:`HP: ${numberFormat.format(tip.rarity.hp)}`,color:'#8de99b'},
-        {text:`Contact Damage: ${numberFormat.format(tip.isM?tierDamage[tip.rarity===undefined?0:RARITIES.indexOf(tip.rarity)]:tip.rarity.damage)}`,color:'#ff696f'}
+    ctx.save(); ctx.beginPath(); ctx.rect(x+7,listTop,width-26,listHeight); ctx.clip();
+    let swordTooltip=null;
+    const firstIndex=canvasUi.weaponScrollRows*cols;
+    const lastIndex=Math.min(available.length,(canvasUi.weaponScrollRows+visibleRows)*cols);
+    for(let index=firstIndex;index<lastIndex;index++) {
+      const sword=available[index], visibleIndex=index-firstIndex;
+      const col=visibleIndex%cols, row=Math.floor(visibleIndex/cols);
+      const cx=x+14+col*(cellW+gap), cy=listTop+row*rowStep;
+      const hovered=canvasUi.hoverKey===sword.id;
+      canvasPanel(cx,cy,cellW,cellH,hovered?'rgba(255,255,255,.16)':'rgba(255,255,255,.045)',sword.color||'#a7aaa3',7);
+      drawSwordIconAt(ctx,cx+cellW/2,cy+27,Math.min(48,cellW*.55),sword);
+      ctx.fillStyle='rgba(0,0,0,.78)'; roundedRect(ctx,cx+cellW-29,cy+3,25,13,4); ctx.fill();
+      canvasText(`${sword.count}x`,cx+cellW-16.5,cy+12.5,7,'#fff',900,'center');
+      canvasText(String(sword.name||'SWORD').toUpperCase(),cx+cellW/2,cy+58,Math.max(5.3,Math.min(7,cellW*.055)),'#fff',900,'center');
+      canvasText(String(sword.rarity||'').toUpperCase(),cx+cellW/2,cy+70,6.2,sword.color||'#d8d1bc',900,'center');
+      uiHit('sword-item',cx,cy,cellW,cellH,{swordId:sword.id,key:sword.id});
+      if(hovered) swordTooltip={sword,cx,cy};
+    }
+    ctx.restore();
+    if(maxScroll>0) {
+      const trackX=x+width-12, trackY=listTop+3, trackH=listHeight-6;
+      const thumbH=Math.max(24,trackH*visibleRows/totalRows);
+      const thumbY=trackY+(trackH-thumbH)*(canvasUi.weaponScrollRows/maxScroll);
+      ctx.fillStyle='rgba(255,255,255,.12)'; roundedRect(ctx,trackX,trackY,4,trackH,3); ctx.fill();
+      ctx.fillStyle='#a9df85'; roundedRect(ctx,trackX,thumbY,4,thumbH,3); ctx.fill();
+      canvasText('SCROLL',x+width-18,y+height-4,5.5,'#a9b8a3',700,'right');
+    }
+    if(swordTooltip) {
+      const tipW=136, tipX=Math.max(8,Math.min(w-tipW-8,swordTooltip.cx+cellW/2-tipW/2));
+      const tipY=Math.max(54,Math.min(h-64,swordTooltip.cy+cellH+4));
+      drawCanvasTooltip(tipX,tipY,tipW,[
+        {text:swordTooltip.sword.name,color:'#fff'},
+        {text:`Damage: ${numberFormat.format(swordTooltip.sword.damage)}`,color:'#ff696f'},
+        {text:`Rarity: ${swordTooltip.sword.rarity}`,color:swordTooltip.sword.color}
       ]);
     }
-    return;
+  }
+
+  function drawMobCollectionPanel(w,h,compact) {
+    const width=Math.min(w-16,compact?390:790);
+    const beeTiers=[0,1,2,3,4,5,6,7], enesTiers=[0,1,2];
+    const beeCols=compact?4:8, enesCols=compact?3:3;
+    const beeRows=Math.ceil(beeTiers.length/beeCols), cardW=(width-24-(beeCols-1)*5)/beeCols;
+    const cardH=62, rowStep=66;
+    const beeHeadingY=39, beeTop=54;
+    const enesHeadingY=beeTop+beeRows*rowStep+7, enesTop=enesHeadingY+15;
+    const height=Math.min(h-64,enesTop+cardH+13);
+    const x=(w-width)/2, y=Math.max(32,(h-height)/2);
+    canvasPanel(x,y,width,height,'rgba(8,17,11,.985)','rgba(239,208,94,.58)',10);
+    canvasText('MOB COLLECTION',x+14,y+22,11,'#fff',900);
+    canvasText('HOVER FOR HP + DAMAGE',x+width-12,y+22,6.5,'#a9b8a3',800,'right');
+    canvasButton('×',x+width-32,y+4,24,24,'mobs-close',false,true,16);
+    canvasText('BEES',x+13,y+beeHeadingY,7.5,'#f3f5ec',900);
+    let tooltip=null;
+    const drawTile=(tierIndex,mobType,cx,cy,cw)=>{
+      const rarity=RARITIES[tierIndex];
+      const kills=mobType==='menes'?(g()?.mEnesKillCounts?.[tierIndex]||0):(g()?.killCounts?.[tierIndex]||0);
+      const key=(mobType==='menes'?'menes-':'bee-')+tierIndex;
+      const hovered=canvasUi.hoverKey===key;
+      canvasPanel(cx,cy,cw,cardH,hovered?'rgba(255,255,255,.14)':'rgba(255,255,255,.035)',kills?rarityColors[tierIndex]:'rgba(180,200,170,.22)',5);
+      ctx.save(); if(!kills) ctx.globalAlpha=.20;
+      if(mobType==='menes') window.drawMEnesMob(ctx,cx+cw/2,cy+22,Math.min(18,cw*.22),{...rarity,isAggro:false,wobble:0,color:rarityColors[tierIndex],tierIndex});
+      else drawBeeBody(ctx,cx+cw/2,cy+22,Math.min(18,cw*.22),rarityColors[tierIndex],1,false,0,tierIndex>=6);
+      ctx.restore();
+      canvasText(kills?rarity.name.toUpperCase():'???',cx+cw/2,cy+48,Math.max(4.6,Math.min(6.2,cw*.09)),kills?rarityColors[tierIndex]:'#81917d',900,'center');
+      canvasText(kills?`${kills}`:'',cx+cw/2,cy+58,5.5,'#c7d5c1',700,'center');
+      uiHit('mob-item',cx,cy,cw,cardH,{key,tierIndex,mobType});
+      if(hovered) tooltip={rarity,cx,cy,cw,mobType,tierIndex};
+    };
+    beeTiers.forEach((tierIndex,index)=>{
+      const col=index%beeCols,row=Math.floor(index/beeCols);
+      drawTile(tierIndex,'bee',x+12+col*(cardW+5),y+beeTop+row*rowStep,cardW);
+    });
+    canvasText('MUHAMMED ENES',x+13,y+enesHeadingY,7.5,'#f3f5ec',900);
+    const enesW=(width-24-(enesCols-1)*5)/enesCols;
+    enesTiers.forEach((tierIndex,index)=>drawTile(tierIndex,'menes',x+12+index*(enesW+5),y+enesTop,enesW));
+    if(tooltip) {
+      const damage=tooltip.mobType==='menes'?tierDamage[tooltip.tierIndex]:tooltip.rarity.damage;
+      const tipW=172,tx=Math.max(6,Math.min(w-tipW-6,tooltip.cx+tooltip.cw/2-tipW/2));
+      const ty=Math.max(56,Math.min(h-86,tooltip.cy-76));
+      drawCanvasTooltip(tx,ty,tipW,[
+        {text:tooltip.mobType==='menes'?'MUHAMMED ENES':'BEE',color:'#fff'},
+        {text:`Rarity: ${tooltip.rarity.name}`,color:rarityColors[tooltip.tierIndex]},
+        {text:`HP: ${numberFormat.format(tooltip.rarity.hp)}`,color:'#8de99b'},
+        {text:`Contact Damage: ${numberFormat.format(damage)}`,color:'#ff696f'}
+      ]);
+    }
+  }
+  drawCanvasInventoryPanel = function(type,w,h,compact) {
+    if(type==='swords') { drawWeaponInventoryPanel(w,h,compact); return; }
+    if(type==='mobs') { drawMobCollectionPanel(w,h,compact); return; }
+    return oldDrawInventoryPanel(type,w,h,compact);
   };
+
+  // Mouse-wheel and finger-drag scrolling work on the canvas inventory; taps still equip weapons.
+  canvas.addEventListener('wheel',event=>{
+    const bounds=weaponPanelBounds;
+    if(swordsPanel.hidden || !bounds) return;
+    const rect=canvas.getBoundingClientRect(), x=event.clientX-rect.left, y=event.clientY-rect.top;
+    if(x<bounds.x || x>bounds.x+bounds.width || y<bounds.listTop || y>bounds.listBottom) return;
+    if(!bounds.maxScroll) return;
+    event.preventDefault(); canvasUi.weaponScrollRows=Math.max(0,Math.min(bounds.maxScroll,(Number(canvasUi.weaponScrollRows)||0)+Math.sign(event.deltaY)));
+  },{passive:false});
+  canvas.addEventListener('pointerdown',event=>{
+    const bounds=weaponPanelBounds;
+    if(swordsPanel.hidden || !bounds) return;
+    const rect=canvas.getBoundingClientRect(), x=event.clientX-rect.left, y=event.clientY-rect.top;
+    if(x>=bounds.x && x<=bounds.x+bounds.width && y>=bounds.listTop && y<=bounds.listBottom) {
+      weaponScrollGesture={pointerId:event.pointerId,startX:x,startY:y,lastY:y,startScroll:Number(canvasUi.weaponScrollRows)||0,moved:false};
+    }
+  },true);
+  canvas.addEventListener('pointermove',event=>{
+    const gesture=weaponScrollGesture, bounds=weaponPanelBounds;
+    if(!gesture || gesture.pointerId!==event.pointerId || !bounds) return;
+    const rect=canvas.getBoundingClientRect(), x=event.clientX-rect.left, y=event.clientY-rect.top;
+    if(!gesture.moved && Math.hypot(x-gesture.startX,y-gesture.startY)>8) gesture.moved=true;
+    if(!gesture.moved) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    canvasUi.weaponScrollRows=Math.max(0,Math.min(bounds.maxScroll,Math.round(gesture.startScroll-(y-gesture.startY)/bounds.rowStep)));
+    canvasUi.drag=null; canvasUi.downHit=null; canvasUi.pressedKey=null; pointer.down=false;
+  },true);
+  const finishWeaponScrollGesture=event=>{
+    if(!weaponScrollGesture || weaponScrollGesture.pointerId!==event.pointerId) return;
+    if(weaponScrollGesture.moved) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      canvasUi.drag=null; canvasUi.downHit=null; canvasUi.pressedKey=null; pointer.down=false;
+    }
+    weaponScrollGesture=null;
+  };
+  canvas.addEventListener('pointerup',finishWeaponScrollGesture,true);
+  canvas.addEventListener('pointercancel',finishWeaponScrollGesture,true);
+
 
   // The XP tree's slot section and controls sit under the HP branch.
   function openTree() {
@@ -1119,10 +1338,25 @@
   // Shared-world snapshots are written only by the lease owner; all other players read the same monster state.
   function applyWorldState(snapshot) {
     const state=g(); if(!state || !snapshot || !Array.isArray(snapshot.monsters)) return;
-    state.monsters=snapshot.monsters.map(m=>({...m}));
+    state.monsters=snapshot.monsters
+      .filter(m => !m.isMEnes || Number(m.tierIndex) <= 2)
+      .map(m=>({...m}));
     state.droppedSwords=(snapshot.droppedSwords||[]).filter(d=>!d.id||!claimedDrops.has(d.id)).map(d=>({...d}));
     if(Array.isArray(snapshot.spawnTimers)) state.spawnTimers=snapshot.spawnTimers.slice();
     if(snapshot.specialTimers) state.specialTimers={...snapshot.specialTimers};
+    if(Number.isFinite(snapshot.mEnesSpawnTimer)) state.mEnesSpawnTimer=snapshot.mEnesSpawnTimer;
+    if(Array.isArray(snapshot.sharedKillEvents)) {
+      state.sharedKillEvents=snapshot.sharedKillEvents.slice(-100);
+      state.mEnesKillCounts=state.mEnesKillCounts||{};
+      let receivedNewKill=false;
+      for(const event of snapshot.sharedKillEvents) {
+        if(event?.mobType!=='menes' || event.killerId!==profileId || !event.id || seenMEnesKillEvents.has(event.id)) continue;
+        const tier=Math.max(0,Math.min(2,Number(event.tierIndex)||0));
+        state.mEnesKillCounts[tier]=(state.mEnesKillCounts[tier]||0)+1;
+        window.__bladeMarkKillEventSeen(event.id); receivedNewKill=true;
+      }
+      if(receivedNewKill) { persistGame(); if(!mobsPanel.hidden) renderMobCollection(); }
+    }
     if(Number.isFinite(snapshot.superMythicRespawnTimer)) state.superMythicRespawnTimer=snapshot.superMythicRespawnTimer;
     if(Number.isFinite(snapshot.elapsed)) state.elapsed=snapshot.elapsed;
     lastSnapshotRevision=Number(snapshot.revision)||lastSnapshotRevision;
@@ -1133,6 +1367,7 @@
       monsters:state.monsters||[], droppedSwords:state.droppedSwords||[],
       spawnTimers:state.spawnTimers||[], specialTimers:state.specialTimers||{},
       superMythicRespawnTimer:state.superMythicRespawnTimer||90, elapsed:state.elapsed||0,
+      mEnesSpawnTimer:state.mEnesSpawnTimer||7.5, sharedKillEvents:state.sharedKillEvents||[],
       revision:Date.now()
     };
   }
@@ -1265,6 +1500,19 @@
     return result;
   };
 
+  // M.Enes spawn interval is independent from every Bee biome timer.
+  const baseMobUpdate = update;
+  update = function(dt) {
+    baseMobUpdate(dt);
+    const state=g();
+    if(!state || state.dead || window.__bladeWorldMirror) return;
+    state.mEnesSpawnTimer=(Number(state.mEnesSpawnTimer)||7.5)-dt;
+    if(state.mEnesSpawnTimer<=0) {
+      spawnMEnes(state);
+      state.mEnesSpawnTimer=7.5+Math.random()*3.5;
+    }
+  };
+
   // Redraw the two weapon slots whenever the skill tree refreshes.
   const baseUpdateHud = updateHud;
   updateHud = function(force=false) {
@@ -1289,5 +1537,5 @@
   // If an old save still has id-less drops, updateHud above fills them before publication.
 
   // Diagnostic only for online reconnects: this update deliberately does not alter the subscription logic.
-  console.info('[BLADE.IO] v1.0.0 feature layer loaded. Shared world sync uses Supabase SQL RPCs; Realtime reconnect code unchanged.');
+  console.info('[BLADE.IO] v1.0.1 fixes loaded. Shared world sync uses Supabase SQL RPCs; Realtime reconnect code unchanged.');
 })();
